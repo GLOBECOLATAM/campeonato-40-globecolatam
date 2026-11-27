@@ -5,13 +5,13 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#071A2B">
-<meta name="description" content="Campeonato Interempresarial de 40 Jóvenes en Acción: partidas, tabla de posiciones, semifinales y finales en vivo.">
+<meta name="description" content="Campeonato Interempresarial de 40 de GLOBECO LATAM: partidas, tabla de posiciones, semifinales y finales en vivo.">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Campeonato 40">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="icon" href="icon-192.png">
-<title>Jóvenes en Acción · Campeonato de 40</title>
+<title>Campeonato de 40 · GLOBECO LATAM</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="preconnect" href="https://script.google.com" crossorigin>
@@ -388,7 +388,7 @@ button.tiebtn:hover{filter:brightness(1.15)}
 <header class="top" id="top">
   <div class="wrap">
     <div class="mark"><img src="mark-white.png" alt=""></div>
-    <div class="brand"><b>Jóvenes en Acción</b><small id="subt">Campeonato Interempresarial de 40</small></div>
+    <div class="brand"><b>Campeonato de 40</b><small id="subt">GLOBECO LATAM · Interempresarial</small></div>
     <div class="sync" id="sync" role="status" aria-live="polite"><i></i><span>Conectando…</span></div>
     <button class="ibtn" id="btnQr" aria-label="Código QR para compartir"><svg class="i"><use href="#i-qr"/></svg></button>
     <button class="ibtn" id="btnOrg" aria-label="Acceso organizadores"><svg class="i"><use href="#i-candado"/></svg></button>
@@ -420,7 +420,7 @@ button.tiebtn:hover{filter:brightness(1.15)}
    Pega aquí la URL de la aplicación web de Apps Script (termina en /exec).
    Vacía = modo de prueba: los datos se guardan solo en este dispositivo. */
 var CONFIG = {
-  API_URL: '',
+  API_URL: 'https://script.google.com/macros/s/AKfycbxu9kC_oTNLREp6GCyy28HTSNwZ8cPTpPi0qrs3ex8XD9F7zH0pntEPvqkuhFEuOAGh/exec',
   CADA_MS: 8000,
   PIN_PRUEBA: '0000'
 };
@@ -550,7 +550,7 @@ function pintar() {
   var sub = [];
   if (S.evento.fecha) sub.push(S.evento.fecha);
   if (S.evento.lugar) sub.push(S.evento.lugar);
-  $('#subt').textContent = sub.length ? sub.join(' · ') : 'Campeonato Interempresarial de 40';
+  $('#subt').textContent = sub.length ? sub.join(' · ') : 'GLOBECO LATAM · Interempresarial';
 
   var html = cabecera();
   if (ui.v === 'partidas') html += vPartidas();
@@ -854,7 +854,7 @@ function vParejas() {
 
 /* ---------- Vista: Reglas ---------- */
 function vReglas() {
-  var h = '<h2 class="vt">Reglas del campeonato</h2><p class="vs">Campeonato Interempresarial de 40 entre colaboradores de GTM, PRAVIA y FLUIDMAQ.</p>';
+  var h = '<h2 class="vt">Reglas del campeonato</h2><p class="vs">Campeonato Interempresarial de 40 de GLOBECO LATAM, entre colaboradores de GTM, PRAVIA y FLUIDMAQ.</p>';
   h += '<div class="cifras"><div><b>14</b><small>parejas</small></div><div><b>7</b><small>mesas a la vez</small></div><div><b>25</b><small>partidas oficiales</small></div><div><b>120</b><small>puntos máximos</small></div></div>';
   h += '<div class="reglas">' +
     '<div class="regla"><h3>' + ic('mesas') + 'Formato</h3><ul><li><b>3 rondas clasificatorias</b> de 7 partidas. Todas las parejas juegan las 3, sin eliminación.</li><li>Luego <b>2 semifinales</b>, la <b>gran final</b> y la partida por el <b>tercer lugar</b>.</li><li>Ninguna pareja repite rival en las rondas clasificatorias.</li></ul></div>' +
@@ -1084,7 +1084,7 @@ document.addEventListener('click', async function (ev) {
     }
     else if (a === 'semisDel') { if (confirm('¿Deshacer las semifinales?')) await enviar({ type: 'semis', seeds: null }); }
     else if (a === 'copiar') { await navigator.clipboard.writeText(urlPublica()); toast('Enlace copiado'); }
-    else if (a === 'compartir') { navigator.share({ title: 'Campeonato de 40 · Jóvenes en Acción', url: urlPublica() }).catch(function () {}); }
+    else if (a === 'compartir') { navigator.share({ title: 'Campeonato de 40 · GLOBECO LATAM', url: urlPublica() }).catch(function () {}); }
   } catch (e) {
     cargandoBtn(t, false);
     if (hojaAbierta) err(e.message || 'No se pudo guardar.'); else toast(e.message || 'No se pudo guardar.');

@@ -17,7 +17,7 @@ Static HTML/CSS/JS on GitHub Pages (requested by the user), backed by Google App
 
 ## Product Purpose
 
-Run the "Jóvenes en Acción" interempresarial Cuarenta championship live: 14 pairs, 7 tables, 3 qualifying rounds, semifinals, a final and a third-place match (25 matches). Success means every player always knows where to play next and trusts the standings without asking anyone.
+Run the GLOBECO LATAM interempresarial Cuarenta championship live: 14 pairs, 7 tables, 3 qualifying rounds, semifinals, a final and a third-place match (25 matches). Success means every player always knows where to play next and trusts the standings without asking anyone.
 
 ## Capabilities and Constraints
 

@@ -1,6 +1,6 @@
-# Jóvenes en Acción · Campeonato de 40
+# Campeonato de 40 · GLOBECO LATAM
 
-Página del Campeonato Interempresarial de 40 entre GTM, PRAVIA y FLUIDMAQ. Muestra en vivo las partidas, la tabla de posiciones, las semifinales, la final y los ganadores.
+Página del Campeonato Interempresarial de 40 de GLOBECO LATAM, entre GTM, PRAVIA y FLUIDMAQ. Muestra en vivo las partidas, la tabla de posiciones, las semifinales, la final y los ganadores.
 
 **Página pública:** https://globecolatam.github.io/jovenes-en-accion-campeonato-40/
 El código QR está en [`qr.png`](qr.png) y también se abre desde el botón QR de la página.

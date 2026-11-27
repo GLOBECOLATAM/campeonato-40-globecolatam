@@ -1,5 +1,5 @@
 /**
- * Servidor del Campeonato de 40 "Jóvenes en Acción".
+ * Servidor del Campeonato de 40 de GLOBECO LATAM.
  * Guarda el estado del campeonato en esta hoja de cálculo y lo entrega a la página.
  *
  * Hojas:
@@ -15,6 +15,7 @@ var CACHE_KEY = 'estado_v1';
 
 function configurar() {
   var ss = libro_();
+  if (ss.getName() !== 'Campeonato de 40 · GLOBECO LATAM') ss.rename('Campeonato de 40 · GLOBECO LATAM');
   var cfg = hoja_(ss, 'Config');
   if (!cfg.getRange('A1').getValue()) {
     cfg.getRange('A1:B1').setValues([['PIN organizadores', '']]);
@@ -29,7 +30,15 @@ function configurar() {
   return 'Listo. Ahora escribe el PIN en la hoja Config, celda B1.';
 }
 
+function asegurar_() {
+  var props = PropertiesService.getScriptProperties();
+  if (props.getProperty('LISTO')) return;
+  configurar();
+  props.setProperty('LISTO', '1');
+}
+
 function doGet(e) {
+  asegurar_();
   var rev = Number((e && e.parameter && e.parameter.rev) || -1);
   var txt = leerTexto_();
   var s = JSON.parse(txt);
@@ -38,6 +47,7 @@ function doGet(e) {
 }
 
 function doPost(e) {
+  asegurar_();
   var body;
   try { body = JSON.parse(e.postData.contents); } catch (x) { return json_({ ok: false, error: 'Solicitud inválida.' }); }
 
@@ -91,7 +101,7 @@ function libro_() {
   if (id) return SpreadsheetApp.openById(id);
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   if (ss) return ss;
-  ss = SpreadsheetApp.create('Campeonato de 40 · Jóvenes en Acción');
+  ss = SpreadsheetApp.create('Campeonato de 40 · GLOBECO LATAM');
   PropertiesService.getScriptProperties().setProperty('SHEET_ID', ss.getId());
   return ss;
 }
