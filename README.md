@@ -32,6 +32,15 @@ El código QR está en [`qr.png`](qr.png) y también se abre desde el botón QR 
 
 Para cambiar el PIN, edita la celda B1 de la hoja Config. Todos los cambios quedan registrados en la hoja **Bitacora**.
 
+### PIN de administrador (opcional)
+
+En la celda **B2** de la hoja Config va un segundo PIN de 4 dígitos, distinto al de B1. Con él, en la pestaña **Finales** (o en **Reglas**), la tarjeta *Formato del campeonato* permite:
+
+- **Agregar o quitar la Ronda 4** clasificatoria (7 partidas más, sin rivales repetidos; máximo 160 puntos). No se puede cambiar si las eliminatorias ya están generadas, ni quitarla si ya tiene resultados.
+- **Cambiar entre semifinales y cuartos de final.** Con cuartos clasifican 8: 1.º contra 8.º, 4.º contra 5.º, 2.º contra 7.º y 3.º contra 6.º. No se puede cambiar si ya hay resultados de eliminatorias.
+
+Ambos cambios se pueden deshacer con el mismo PIN. El PIN de administrador también sirve para entrar como organizador. En modo prueba es `9999`.
+
 ## Archivos
 
 | Archivo | Qué es |

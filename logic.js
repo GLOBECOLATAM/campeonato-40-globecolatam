@@ -9,9 +9,13 @@ var TORNEO = {
     { k: 'R1', n: 'Ronda 1', corto: 'R1' },
     { k: 'R2', n: 'Ronda 2', corto: 'R2' },
     { k: 'R3', n: 'Ronda 3', corto: 'R3' },
+    { k: 'R4', n: 'Ronda 4', corto: 'R4' },
+    { k: 'QF', n: 'Cuartos de final', corto: 'Cuartos' },
     { k: 'SF', n: 'Semifinales', corto: 'Semis' },
     { k: 'FN', n: 'Finales', corto: 'Finales' }
   ],
+  // Ronda 4 opcional (la activa el administrador). Nadie repite rival de las rondas 1 a 3.
+  fixtureR4: [[1, 10], [2, 8], [3, 11], [4, 13], [5, 9], [6, 12], [7, 14]],
   empresas: ['GTM', 'PRAVIA', 'FLUIDMAQ', 'GTM / PRAVIA', 'Por confirmar']
 };
 
@@ -40,14 +44,27 @@ function estadoInicial() {
     fixture: {
       R1: [[1, 8], [2, 11], [3, 9], [4, 12], [5, 10], [6, 14], [7, 13]],
       R2: [[1, 11], [2, 9], [3, 12], [4, 10], [5, 14], [6, 13], [7, 8]],
-      R3: [[1, 9], [2, 12], [3, 10], [4, 14], [5, 13], [6, 8], [7, 11]]
+      R3: [[1, 9], [2, 12], [3, 10], [4, 14], [5, 13], [6, 8], [7, 11]],
+      R4: TORNEO.fixtureR4.map(function (m) { return m.slice(); })
     },
-    horas: { R1: '', R2: '', R3: '', SF: '', FN: '' },
-    inicio: { R1: 0, R2: 0, R3: 0, SF: 0, FN: 0 },
+    horas: { R1: '', R2: '', R3: '', R4: '', QF: '', SF: '', FN: '' },
+    inicio: { R1: 0, R2: 0, R3: 0, R4: 0, QF: 0, SF: 0, FN: 0 },
+    rondas: 3,        // 3 o 4 rondas clasificatorias; solo lo cambia el PIN de administrador
     res: {},
     ties: {},
-    semis: null
+    formato: 'semis', // 'semis' (clasifican 4) o 'cuartos' (clasifican 8); solo lo cambia el PIN de administrador
+    semis: null       // llaves generadas: { seeds: [4 u 8 ids en orden de tabla], t }
   };
+}
+
+/* Formato de eliminatorias: 'semis' (top 4) o 'cuartos' (top 8). */
+function formatoDe(s) { return s.formato === 'cuartos' ? 'cuartos' : 'semis'; }
+function clasificanDe(s) { return formatoDe(s) === 'cuartos' ? 8 : 4; }
+/* Rondas clasificatorias activas: R1–R3, o R1–R4 si el administrador agregó la cuarta. */
+function rondasDe(s) { return s.rondas === 4 ? ['R1', 'R2', 'R3', 'R4'] : ['R1', 'R2', 'R3']; }
+function clasificatoriasTotal(s) { return rondasDe(s).length * 7; }
+function hayResultadosEliminatoria(s) {
+  return Object.keys(s.res).some(function (k) { return /^(QF|SF|FN)-/.test(k); });
 }
 
 /* Aplica una operación del organizador sobre el estado. Lanza Error con un
@@ -55,8 +72,8 @@ function estadoInicial() {
 function applyOp(s, op, ahora) {
   function entero(x) { return typeof x === 'number' && isFinite(x) && Math.floor(x) === x; }
   function texto(x, max) { return String(x == null ? '' : x).replace(/\s+/g, ' ').trim().slice(0, max); }
-  var etapas = ['R1', 'R2', 'R3', 'SF', 'FN'];
-  var idOk = /^(R[123]-[1-7]|SF-[12]|FN-[12])$/;
+  var etapas = ['R1', 'R2', 'R3', 'R4', 'QF', 'SF', 'FN'];
+  var idOk = /^(R[1234]-[1-7]|QF-[1-4]|SF-[12]|FN-[12])$/;
   if (!op || typeof op.type !== 'string') throw new Error('Operación vacía.');
 
   switch (op.type) {
@@ -67,7 +84,9 @@ function applyOp(s, op, ahora) {
         throw new Error('Los puntos van de 0 a 40.');
       if (a === 40 && b === 40) throw new Error('Las dos parejas no pueden llegar a 40: la partida termina cuando una llega.');
       var w = null;
-      if (/^(SF|FN)/.test(op.id) && a === b) {
+      if (/^R4/.test(op.id) && s.rondas !== 4) throw new Error('Este campeonato no tiene Ronda 4.');
+      if (/^QF/.test(op.id) && formatoDe(s) !== 'cuartos') throw new Error('Este campeonato no tiene cuartos de final.');
+      if (/^(QF|SF|FN)/.test(op.id) && a === b) {
         if (op.w !== 'a' && op.w !== 'b') throw new Error('En esta fase no hay empate: indica quién ganó las manos adicionales.');
         w = op.w;
       }
@@ -80,10 +99,12 @@ function applyOp(s, op, ahora) {
       break;
     case 'inicio':
       if (etapas.indexOf(op.etapa) < 0) throw new Error('Etapa desconocida.');
+      if (!s.inicio) s.inicio = {};
       s.inicio[op.etapa] = op.on ? ahora : 0;
       break;
     case 'hora':
       if (etapas.indexOf(op.etapa) < 0) throw new Error('Etapa desconocida.');
+      if (!s.horas) s.horas = {};
       s.horas[op.etapa] = texto(op.hora, 20);
       break;
     case 'evento':
@@ -115,18 +136,39 @@ function applyOp(s, op, ahora) {
       break;
     case 'semis': {
       if (op.seeds === null) {
-        if (s.res['SF-1'] || s.res['SF-2']) throw new Error('Borra primero los resultados de semifinales.');
+        if (hayResultadosEliminatoria(s)) throw new Error('Borra primero los resultados de las eliminatorias.');
         s.semis = null;
         break;
       }
+      var n = clasificanDe(s);
       var sd = op.seeds;
-      if (!Array.isArray(sd) || sd.length !== 4) throw new Error('Se necesitan 4 semifinalistas.');
+      if (!Array.isArray(sd) || sd.length !== n) throw new Error('Se necesitan ' + n + ' parejas clasificadas.');
       var vistos = {};
-      for (var k = 0; k < 4; k++) {
-        if (!entero(sd[k]) || sd[k] < 1 || sd[k] > 14 || vistos[sd[k]]) throw new Error('Semifinalistas inválidos.');
+      for (var k = 0; k < n; k++) {
+        if (!entero(sd[k]) || sd[k] < 1 || sd[k] > 14 || vistos[sd[k]]) throw new Error('Parejas clasificadas inválidas.');
         vistos[sd[k]] = 1;
       }
       s.semis = { seeds: sd.slice(), t: ahora };
+      break;
+    }
+    case 'formato': {
+      // El servidor exige el PIN de administrador para esta operación.
+      if (op.f !== 'semis' && op.f !== 'cuartos') throw new Error('Formato desconocido.');
+      if (formatoDe(s) === op.f) throw new Error(op.f === 'cuartos' ? 'Ya está en cuartos de final.' : 'Ya está en semifinales.');
+      if (hayResultadosEliminatoria(s)) throw new Error('Ya hay resultados de eliminatorias. Bórralos antes de cambiar el formato.');
+      s.formato = op.f;
+      s.semis = null; // las llaves armadas eran del otro formato
+      break;
+    }
+    case 'rondas': {
+      // El servidor exige el PIN de administrador para esta operación.
+      if (op.n !== 3 && op.n !== 4) throw new Error('Solo puede haber 3 o 4 rondas.');
+      if ((s.rondas === 4 ? 4 : 3) === op.n) throw new Error('Ya hay ' + op.n + ' rondas.');
+      if (s.semis) throw new Error('Las eliminatorias ya están generadas. Deshazlas antes de cambiar las rondas.');
+      if (op.n === 3 && Object.keys(s.res).some(function (k) { return /^R4-/.test(k); }))
+        throw new Error('La Ronda 4 ya tiene resultados. Bórralos antes de quitarla.');
+      if (!s.fixture.R4) s.fixture.R4 = TORNEO.fixtureR4.map(function (m) { return m.slice(); });
+      s.rondas = op.n;
       break;
     }
     default:
@@ -147,13 +189,34 @@ function ladoGanador(r) {
 }
 
 function partidasDe(s, etapa) {
-  if (etapa === 'R1' || etapa === 'R2' || etapa === 'R3') {
-    return s.fixture[etapa].map(function (m, i) {
+  if (/^R[1-4]$/.test(etapa)) {
+    if (etapa === 'R4' && s.rondas !== 4) return [];
+    return (s.fixture[etapa] || TORNEO.fixtureR4).map(function (m, i) {
       return { id: etapa + '-' + (i + 1), etapa: etapa, mesa: i + 1, a: m[0], b: m[1] };
     });
   }
+  var cuartos = formatoDe(s) === 'cuartos';
+  var listas = s.semis && s.semis.seeds.length === clasificanDe(s);
+  if (etapa === 'QF') {
+    if (!cuartos || !listas) return [];
+    var q = s.semis.seeds;
+    return [
+      { id: 'QF-1', etapa: 'QF', mesa: 1, a: q[0], b: q[7], titulo: 'Cuartos 1', sub: '1.º contra 8.º' },
+      { id: 'QF-2', etapa: 'QF', mesa: 2, a: q[3], b: q[4], titulo: 'Cuartos 2', sub: '4.º contra 5.º' },
+      { id: 'QF-3', etapa: 'QF', mesa: 3, a: q[1], b: q[6], titulo: 'Cuartos 3', sub: '2.º contra 7.º' },
+      { id: 'QF-4', etapa: 'QF', mesa: 4, a: q[2], b: q[5], titulo: 'Cuartos 4', sub: '3.º contra 6.º' }
+    ];
+  }
   if (etapa === 'SF') {
-    if (!s.semis) return [];
+    if (!listas) return [];
+    if (cuartos) {
+      var qf = partidasDe(s, 'QF');
+      var gq = qf.map(function (m) { var l = ladoGanador(s.res[m.id]); return l ? m[l] : null; });
+      return [
+        { id: 'SF-1', etapa: 'SF', mesa: 1, a: gq[0], b: gq[1], titulo: 'Semifinal 1', sub: 'Cuartos 1 contra Cuartos 2', ph: ['Ganador Cuartos 1', 'Ganador Cuartos 2'] },
+        { id: 'SF-2', etapa: 'SF', mesa: 2, a: gq[2], b: gq[3], titulo: 'Semifinal 2', sub: 'Cuartos 3 contra Cuartos 4', ph: ['Ganador Cuartos 3', 'Ganador Cuartos 4'] }
+      ];
+    }
     var sd = s.semis.seeds;
     return [
       { id: 'SF-1', etapa: 'SF', mesa: 1, a: sd[0], b: sd[3], titulo: 'Semifinal 1', sub: '1.º contra 4.º' },
@@ -161,7 +224,7 @@ function partidasDe(s, etapa) {
     ];
   }
   if (etapa === 'FN') {
-    if (!s.semis) return [];
+    if (!listas) return [];
     var sf = partidasDe(s, 'SF');
     var g = [], p = [];
     sf.forEach(function (m) {
@@ -177,15 +240,27 @@ function partidasDe(s, etapa) {
   return [];
 }
 
+/* Etapas que existen con el formato actual (sin cuartos si van directo a semis). */
+function etapasDe(s) {
+  return TORNEO.etapas.filter(function (e) {
+    if (e.k === 'QF') return formatoDe(s) === 'cuartos';
+    if (e.k === 'R4') return s.rondas === 4;
+    return true;
+  });
+}
+
+/* Total de partidas: clasificatorias + 4 de cuartos (si hay) + 2 semis + final y tercer lugar. */
+function totalPartidas(s) { return clasificatoriasTotal(s) + (formatoDe(s) === 'cuartos' ? 4 : 0) + 4; }
+
 function todasLasPartidas(s) {
   var out = [];
-  TORNEO.etapas.forEach(function (e) { out = out.concat(partidasDe(s, e.k)); });
+  etapasDe(s).forEach(function (e) { out = out.concat(partidasDe(s, e.k)); });
   return out;
 }
 
 function clasificatoriasJugadas(s) {
   var n = 0;
-  ['R1', 'R2', 'R3'].forEach(function (r) {
+  rondasDe(s).forEach(function (r) {
     partidasDe(s, r).forEach(function (m) { if (s.res[m.id]) n++; });
   });
   return n;
@@ -197,9 +272,9 @@ function clasificatoriasJugadas(s) {
 function tabla(s) {
   var filas = {};
   s.parejas.forEach(function (p) {
-    filas[p.id] = { p: p, r: { R1: null, R2: null, R3: null }, pj: 0, pg: 0, pe: 0, pp: 0, pf: 0, pc: 0 };
+    filas[p.id] = { p: p, r: { R1: null, R2: null, R3: null, R4: null }, pj: 0, pg: 0, pe: 0, pp: 0, pf: 0, pc: 0 };
   });
-  ['R1', 'R2', 'R3'].forEach(function (r) {
+  rondasDe(s).forEach(function (r) {
     partidasDe(s, r).forEach(function (m) {
       var x = s.res[m.id];
       if (!x) return;
@@ -260,7 +335,7 @@ function tabla(s) {
 
 function directo(s, a, b) {
   var out = null;
-  ['R1', 'R2', 'R3'].forEach(function (r) {
+  rondasDe(s).forEach(function (r) {
     partidasDe(s, r).forEach(function (m) {
       var x = s.res[m.id];
       if (!x) return;
@@ -271,33 +346,36 @@ function directo(s, a, b) {
   return out;
 }
 
-/* ¿Se pueden generar las semifinales? Devuelve {ok, motivos, empates, top4}. */
+/* ¿Se pueden generar las llaves (semis o cuartos)? Devuelve {ok, motivos, empates, top, n}. */
 function estadoSemis(s) {
   var t = tabla(s);
+  var n = clasificanDe(s);
   var jugadas = clasificatoriasJugadas(s);
-  var motivos = [];
-  if (jugadas < 21) motivos.push('Faltan ' + (21 - jugadas) + ' de 21 partidas clasificatorias.');
+  var motivos = [], tot = clasificatoriasTotal(s);
+  if (jugadas < tot) motivos.push('Faltan ' + (tot - jugadas) + ' de ' + tot + ' partidas clasificatorias.');
   var abiertos = [], vistos = {};
   t.forEach(function (f) {
-    if (f.tie && !f.tie.por && f.tie.desde <= 4 && !vistos[f.tie.key]) {
+    if (f.tie && !f.tie.por && f.tie.desde <= n && !vistos[f.tie.key]) {
       vistos[f.tie.key] = 1;
       abiertos.push(f.tie);
     }
   });
   if (abiertos.length) motivos.push(abiertos.length === 1
-    ? 'Hay un empate sin resolver que afecta a los semifinalistas.'
-    : 'Hay ' + abiertos.length + ' empates sin resolver que afectan a los semifinalistas.');
-  return { ok: motivos.length === 0, motivos: motivos, empates: abiertos, top4: t.slice(0, 4).map(function (f) { return f.p.id; }), tabla: t };
+    ? 'Hay un empate sin resolver que afecta a los clasificados.'
+    : 'Hay ' + abiertos.length + ' empates sin resolver que afectan a los clasificados.');
+  var top = t.slice(0, n).map(function (f) { return f.p.id; });
+  return { ok: motivos.length === 0, motivos: motivos, empates: abiertos, n: n, top: top, top4: top.slice(0, 4), tabla: t };
 }
 
 /* Etapa en curso: la primera con partidas pendientes. */
 function etapaActual(s) {
-  var orden = ['R1', 'R2', 'R3'];
+  var orden = rondasDe(s);
   for (var i = 0; i < orden.length; i++) {
     var ms = partidasDe(s, orden[i]);
     if (ms.some(function (m) { return !s.res[m.id]; })) return orden[i];
   }
-  if (!s.semis) return 'CL'; // clasificación lista, faltan semifinales
+  if (!s.semis || s.semis.seeds.length !== clasificanDe(s)) return 'CL'; // clasificación lista, faltan las llaves
+  if (partidasDe(s, 'QF').some(function (m) { return !s.res[m.id]; })) return 'QF';
   if (partidasDe(s, 'SF').some(function (m) { return !s.res[m.id]; })) return 'SF';
   if (partidasDe(s, 'FN').some(function (m) { return !s.res[m.id]; })) return 'FN';
   return 'FIN';
@@ -313,4 +391,4 @@ function podio(s) {
   };
 }
 
-if (typeof module !== 'undefined') module.exports = { TORNEO: TORNEO, estadoInicial: estadoInicial, applyOp: applyOp, tabla: tabla, partidasDe: partidasDe, estadoSemis: estadoSemis, etapaActual: etapaActual, podio: podio, ladoGanador: ladoGanador, clasificatoriasJugadas: clasificatoriasJugadas };
+if (typeof module !== 'undefined') module.exports = { TORNEO: TORNEO, estadoInicial: estadoInicial, applyOp: applyOp, tabla: tabla, partidasDe: partidasDe, estadoSemis: estadoSemis, etapaActual: etapaActual, podio: podio, ladoGanador: ladoGanador, clasificatoriasJugadas: clasificatoriasJugadas, formatoDe: formatoDe, clasificanDe: clasificanDe, etapasDe: etapasDe, totalPartidas: totalPartidas, rondasDe: rondasDe, clasificatoriasTotal: clasificatoriasTotal, todasLasPartidas: todasLasPartidas };

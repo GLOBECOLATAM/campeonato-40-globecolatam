@@ -232,6 +232,8 @@ button.tiebtn:hover{filter:brightness(1.15)}
 .cruce.proy{opacity:.75;border-style:dashed}
 .cruce .pie{padding:8px 14px 10px;font-size:12px;color:var(--muted);border-top:1px solid var(--line)}
 .colj{display:grid;gap:12px}
+@media(min-width:820px){.llave.c4{grid-template-columns:1fr 1fr}}
+@media(min-width:1100px){.llave.c4{grid-template-columns:1fr 1fr 1fr 1fr}}
 .colj .lbl{font-size:12px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin:0 2px}
 
 .podio{margin-top:14px;border-radius:var(--r-lg);overflow:hidden;background:var(--surface);border:1px solid var(--line);position:relative}
@@ -271,6 +273,8 @@ button.tiebtn:hover{filter:brightness(1.15)}
 .pc .nms b{display:block;font-size:15.5px;font-weight:700;line-height:1.3}
 .pc .nms .emp{margin-top:5px}
 .pc .riv{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.pc .riv.r4{grid-template-columns:repeat(2,1fr)}
+.admin-acts{display:flex;flex-wrap:wrap;gap:8px}
 .pc .riv div{padding:8px 9px;border-radius:10px;background:var(--surface-2);font-size:12px;line-height:1.35;min-width:0}
 .pc .riv small{display:block;font-weight:700;color:var(--muted);font-size:10.5px;letter-spacing:.06em;text-transform:uppercase}
 .pc .riv span{display:block;overflow-wrap:anywhere}
@@ -422,7 +426,8 @@ button.tiebtn:hover{filter:brightness(1.15)}
 var CONFIG = {
   API_URL: 'https://script.google.com/macros/s/AKfycbxu9kC_oTNLREp6GCyy28HTSNwZ8cPTpPi0qrs3ex8XD9F7zH0pntEPvqkuhFEuOAGh/exec',
   CADA_MS: 8000,
-  PIN_PRUEBA: '0000'
+  PIN_PRUEBA: '0000',
+  PIN_ADMIN_PRUEBA: '9999'
 };
 
 var S = null;              // estado del campeonato
@@ -430,6 +435,7 @@ var desfase = 0;           // reloj del servidor - reloj local
 var ui = { v: 'partidas', etapa: null, todo: false, q: '', emp: '' };
 var pin = localStorage.getItem('jea-pin') || '';
 var org = !!pin;
+var rol = localStorage.getItem('jea-rol') || 'org'; // 'org' o 'admin'
 var miPareja = Number(localStorage.getItem('jea-mia') || 0) || 0;
 var ultimaSync = 0, sinRed = false, ocupado = false, flashIds = {};
 var LOCAL = !CONFIG.API_URL;
@@ -503,7 +509,7 @@ async function post(cuerpo) {
   return r.json();
 }
 
-async function enviar(op) {
+async function enviar(op, pinUsar) {
   if (ocupado) return false;
   ocupado = true;
   try {
@@ -513,8 +519,9 @@ async function enviar(op) {
       S = copia; guardarLocal(); pintar();
       return true;
     }
-    var j = await post({ action: 'op', pin: pin, op: op });
+    var j = await post({ action: 'op', pin: pinUsar || pin, op: op });
     if (!j.ok) {
+      if (j.code === 'pin' && pinUsar) throw new Error('PIN de administrador incorrecto.');
       if (j.code === 'pin') { salir(); toast('El PIN ya no es válido. Vuelve a ingresar.'); return false; }
       throw new Error(j.error);
     }
@@ -577,16 +584,21 @@ function cabecera() {
   var h = '';
   var titulo, meta = [], etapaReloj = null;
   var jugadas = clasificatoriasJugadas(S);
-  if (e === 'R1' || e === 'R2' || e === 'R3') {
+  var totC = clasificatoriasTotal(S);
+  if (/^R[1-4]$/.test(e)) {
     var ms = partidasDe(S, e), hechas = ms.filter(function (m) { return S.res[m.id]; }).length;
     titulo = nombreEtapa(e);
     meta.push('<span><b>' + hechas + ' de 7</b> mesas terminadas</span>');
-    meta.push('<span><b>' + jugadas + ' de 21</b> partidas clasificatorias</span>');
+    meta.push('<span><b>' + jugadas + ' de ' + totC + '</b> partidas clasificatorias</span>');
     if (S.horas[e]) meta.push('<span>Hora: <b>' + esc(S.horas[e]) + '</b></span>');
     etapaReloj = e;
   } else if (e === 'CL') {
-    titulo = 'Definiendo semifinalistas';
-    meta.push('<span>Las 21 partidas clasificatorias terminaron</span>');
+    titulo = formatoDe(S) === 'cuartos' ? 'Definiendo los 8 de cuartos' : 'Definiendo semifinalistas';
+    meta.push('<span>Las ' + totC + ' partidas clasificatorias terminaron</span>');
+  } else if (e === 'QF') {
+    titulo = 'Cuartos de final'; etapaReloj = 'QF';
+    if (S.horas.QF) meta.push('<span>Hora: <b>' + esc(S.horas.QF) + '</b></span>');
+    meta.push('<span>Sin empates: se juegan manos extra hasta tener ganador</span>');
   } else if (e === 'SF') {
     titulo = 'Semifinales'; etapaReloj = 'SF';
     if (S.horas.SF) meta.push('<span>Hora: <b>' + esc(S.horas.SF) + '</b></span>');
@@ -599,12 +611,12 @@ function cabecera() {
     titulo = 'Campeonato terminado';
     meta.push('<span>Campeones: <b>' + esc(nombresTxt(P(po.primero))) + '</b></span>');
   }
-  var total = 25, hechasT = Object.keys(S.res).length;
+  var total = totalPartidas(S), hechasT = todasLasPartidas(S).filter(function (m) { return S.res[m.id]; }).length;
   h += '<section class="live" aria-label="Estado del campeonato">';
   h += '<div><div class="etapa">' + titulo + '</div></div>';
   h += relojHtml(etapaReloj);
   h += '<div class="meta">' + meta.join('') + '</div>';
-  h += '<div class="barra" role="progressbar" aria-label="Avance del campeonato" aria-valuemin="0" aria-valuemax="25" aria-valuenow="' + hechasT + '"><i style="width:' + (hechasT / total * 100) + '%"></i></div>';
+  h += '<div class="barra" role="progressbar" aria-label="Avance del campeonato" aria-valuemin="0" aria-valuemax="' + total + '" aria-valuenow="' + hechasT + '"><i style="width:' + (hechasT / total * 100) + '%"></i></div>';
   h += '</section>';
 
   if (miPareja && P(miPareja)) h += miProxima();
@@ -656,10 +668,12 @@ function miProxima() {
 /* ---------- Vista: Partidas ---------- */
 function vPartidas() {
   var actual = etapaActual(S);
-  if (!ui.etapa) ui.etapa = actual === 'CL' ? 'R3' : actual === 'FIN' ? 'FN' : actual;
+  var ultR = rondasDe(S)[rondasDe(S).length - 1];
+  if (!ui.etapa) ui.etapa = actual === 'CL' ? ultR : actual === 'FIN' ? 'FN' : actual;
   var h = '<h2 class="vt">Partidas</h2><p class="vs">Cada partida dura máximo 25 minutos o hasta que una pareja llegue a 40. Todos los puntos se acumulan.</p>';
   h += '<div class="chips" role="group" aria-label="Etapa">';
-  TORNEO.etapas.forEach(function (e) {
+  if (!etapasDe(S).some(function (e) { return e.k === ui.etapa; })) ui.etapa = actual === 'FIN' ? 'FN' : actual === 'CL' ? ultR : actual;
+  etapasDe(S).forEach(function (e) {
     var ms = partidasDe(S, e.k);
     var done = ms.length && ms.every(function (m) { return S.res[m.id]; });
     var cls = 'chip' + (done ? ' done' : '') + (e.k === actual ? ' now' : '');
@@ -672,7 +686,7 @@ function vPartidas() {
 
 function panelEtapa(k) {
   var ms = partidasDe(S, k);
-  var h = '<section class="panel"><div class="phead"><div class="tt"><h3>' + nombreEtapa(k) + '</h3><small>' + ic('reloj') + (S.horas[k] ? esc(S.horas[k]) : 'Hora por definir') + (S.inicio[k] ? ' · en juego desde ' + horaDe(S.inicio[k]) : '') + '</small></div>';
+  var h = '<section class="panel"><div class="phead"><div class="tt"><h3>' + nombreEtapa(k) + '</h3><small>' + ic('reloj') + (S.horas[k] ? esc(S.horas[k]) : 'Hora por definir') + (S.inicio && S.inicio[k] ? ' · en juego desde ' + horaDe(S.inicio[k]) : '') + '</small></div>';
   if (org) {
     h += '<div class="acts">';
     h += '<button class="btn" data-act="hora" data-etapa="' + k + '">' + ic('lapiz') + 'Hora</button>';
@@ -683,8 +697,12 @@ function panelEtapa(k) {
   }
   h += '</div>';
   if (!ms.length) {
-    h += '<div style="padding:16px"><div class="vacio"><b>' + (k === 'SF' ? 'Semifinales por definir' : 'Finales por definir') + '</b>' +
-      (k === 'SF' ? 'Se arman con las 4 parejas con más puntos al terminar la Ronda 3: 1.º contra 4.º y 2.º contra 3.º.' : 'Se juegan cuando terminen las dos semifinales.') + '</div></div>';
+    var cu = formatoDe(S) === 'cuartos';
+    var vt = k === 'QF' ? 'Cuartos de final por definir' : k === 'SF' ? 'Semifinales por definir' : 'Finales por definir';
+    var vx = k === 'QF' ? 'Se arman con las 8 parejas con más puntos al terminar la Ronda 3: 1.º contra 8.º, 2.º contra 7.º, 3.º contra 6.º y 4.º contra 5.º.'
+      : k === 'SF' ? (cu ? 'Se juegan entre los 4 ganadores de cuartos de final.' : 'Se arman con las 4 parejas con más puntos al terminar la Ronda 3: 1.º contra 4.º y 2.º contra 3.º.')
+      : 'Se juegan cuando terminen las dos semifinales.';
+    h += '<div style="padding:16px"><div class="vacio"><b>' + vt + '</b>' + vx + '</div></div>';
   } else {
     h += '<div class="mesas">' + ms.map(mesaHtml).join('') + '</div>';
   }
@@ -696,7 +714,7 @@ function horaDe(ts) { var d = new Date(ts - desfase); return pad(d.getHours()) +
 function mesaHtml(m) {
   var r = S.res[m.id];
   var lg = ladoGanador(r);
-  var clas = m.etapa === 'R1' || m.etapa === 'R2' || m.etapa === 'R3';
+  var clas = /^R[1-4]$/.test(m.etapa);
   var empate = r && r.a === r.b && clas;
   function lado(id, sc, key, ph) {
     var p = id ? P(id) : null;
@@ -710,7 +728,7 @@ function mesaHtml(m) {
   var yo = miPareja && (m.a === miPareja || m.b === miPareja);
   var tagE;
   if (r) tagE = empate ? '<span class="tag empate">Empate</span>' : '<span class="tag final">' + ic('check') + 'Final</span>';
-  else if (S.inicio[m.etapa] && listo) tagE = '<span class="tag juego">En juego</span>';
+  else if (S.inicio && S.inicio[m.etapa] && listo) tagE = '<span class="tag juego">En juego</span>';
   else tagE = '<span class="tag">Pendiente</span>';
   var extra = '';
   if (r && r.w) extra = '<span>Ganó en manos adicionales</span>';
@@ -726,18 +744,18 @@ function mesaHtml(m) {
 
 /* ---------- Vista: Tabla ---------- */
 function vTabla() {
-  var t = tabla(S);
-  var h = '<h2 class="vt">Tabla de posiciones</h2><p class="vs">Clasifican a semifinales las 4 parejas con más puntos acumulados. Si hay empate se mira, en orden: partidas ganadas, diferencia de puntos y enfrentamiento directo.</p>';
-  h += '<div class="tbar"><div class="leyenda"><span><i></i>Zona de semifinal</span><span><i class="e"></i>Empate por resolver</span></div>' +
+  var t = tabla(S), nc = clasificanDe(S), cu = formatoDe(S) === 'cuartos';
+  var h = '<h2 class="vt">Tabla de posiciones</h2><p class="vs">Clasifican a ' + (cu ? 'cuartos de final las 8' : 'semifinales las 4') + ' parejas con más puntos acumulados. Si hay empate se mira, en orden: partidas ganadas, diferencia de puntos y enfrentamiento directo.</p>';
+  h += '<div class="tbar"><div class="leyenda"><span><i></i>' + (cu ? 'Zona de cuartos' : 'Zona de semifinal') + '</span><span><i class="e"></i>Empate por resolver</span></div>' +
     '<button class="btn solo-m" data-act="todo">' + (ui.todo ? 'Ver menos columnas' : 'Ver todas las columnas') + '</button></div>';
   h += '<div class="tw' + (ui.todo ? ' todo' : '') + '"><table><thead><tr>' +
-    '<th>Pos</th><th class="l">Pareja</th><th>Pts</th><th>R1</th><th>R2</th><th>R3</th>' +
+    '<th>Pos</th><th class="l">Pareja</th><th>Pts</th>' + rondasDe(S).map(function (r) { return '<th>' + r + '</th>'; }).join('') +
     '<th class="full">PJ</th><th>PG</th><th class="full">PE</th><th class="full">PP</th><th class="full">PF</th><th class="full">PC</th><th>Dif</th>' +
     '</tr></thead><tbody>';
   t.forEach(function (f, i) {
     var cls = [];
-    if (f.pos <= 4) cls.push('top4');
-    if (i === 4) cls.push('corte');
+    if (f.pos <= nc) cls.push('top4');
+    if (i === nc) cls.push('corte');
     if (f.p.id === miPareja) cls.push('yo');
     var tie = '';
     if (f.tie) {
@@ -752,48 +770,80 @@ function vTabla() {
       '<td class="pos"><span class="pn">' + f.posTxt + '</span></td>' +
       '<td class="l par"><b>' + nombres(f.p) + '</b><small><span style="font-family:Space Mono,monospace">' + num(f.p.id) + '</span>' + emp(f.p) + '</small>' + tie + '</td>' +
       '<td class="pts">' + f.pts + '</td>' +
-      rc('R1') + rc('R2') + rc('R3') +
+      rondasDe(S).map(rc).join('') +
       '<td class="full">' + f.pj + '</td><td>' + f.pg + '</td><td class="full">' + f.pe + '</td><td class="full">' + f.pp + '</td>' +
       '<td class="full">' + f.pf + '</td><td class="full">' + f.pc + '</td><td>' + (f.dif > 0 ? '+' : '') + f.dif + '</td></tr>';
   });
   h += '</tbody></table></div>';
-  h += '<p class="vs" style="margin-top:12px">PJ jugadas · PG ganadas · PE empatadas · PP perdidas · PF puntos a favor · PC puntos en contra · Dif diferencia · Pts puntos acumulados (máximo 120).</p>';
+  h += '<p class="vs" style="margin-top:12px">PJ jugadas · PG ganadas · PE empatadas · PP perdidas · PF puntos a favor · PC puntos en contra · Dif diferencia · Pts puntos acumulados (máximo ' + 40 * rondasDe(S).length + ').</p>';
   return h;
 }
 
 /* ---------- Vista: Finales ---------- */
 function vLlaves() {
-  var h = '<h2 class="vt">Semifinales y finales</h2><p class="vs">1.º contra 4.º y 2.º contra 3.º. Los ganadores juegan la gran final; los perdedores, el tercer lugar. En esta fase no hay empates.</p>';
+  var cu = formatoDe(S) === 'cuartos';
+  var h = '<h2 class="vt">' + (cu ? 'Cuartos, semis y finales' : 'Semifinales y finales') + '</h2><p class="vs">' +
+    (cu ? 'Clasifican 8: 1.º contra 8.º, 4.º contra 5.º, 2.º contra 7.º y 3.º contra 6.º. Los ganadores juegan semifinales; luego la gran final y el tercer lugar.'
+        : '1.º contra 4.º y 2.º contra 3.º. Los ganadores juegan la gran final; los perdedores, el tercer lugar.') + ' En esta fase no hay empates.</p>';
   var po = podio(S);
   if (po) {
     h += '<section class="podio" aria-label="Ganadores"><div class="camp">' + ic('copa') + '<small>Campeones</small><b>' + nombres(P(po.primero)) + '</b><span>' + emp(P(po.primero)) + '</span></div>' +
       '<div class="otros"><div><small>Segundo lugar</small><b>' + nombres(P(po.segundo)) + '</b></div><div><small>Tercer lugar</small><b>' + nombres(P(po.tercero)) + '</b></div></div></section>';
   }
   var es = estadoSemis(S);
-  if (!S.semis) {
-    var proy = es.top4;
-    h += '<div class="llave" style="margin-top:14px">';
-    h += '<div class="colj"><span class="lbl">Proyección si terminara ahora</span>' + cruceProy('Semifinal 1', proy[0], proy[3], '1.º', '4.º') + cruceProy('Semifinal 2', proy[1], proy[2], '2.º', '3.º') + '</div>';
-    h += '<div class="colj"><span class="lbl">Gran final</span>' + cruceVacio('Gran final', 'Ganador Semifinal 1', 'Ganador Semifinal 2', true) + '</div>';
-    h += '<div class="colj"><span class="lbl">Tercer lugar</span>' + cruceVacio('Tercer lugar', 'Perdedor Semifinal 1', 'Perdedor Semifinal 2') + '</div>';
-    h += '</div>';
-    if (org) {
-      var jug = clasificatoriasJugadas(S);
-      h += '<div class="bloqueo"><h4>Generar semifinales</h4><ul>' +
-        '<li class="' + (jug >= 21 ? 'ok' : 'no') + '">' + ic(jug >= 21 ? 'check' : 'alerta') + (jug >= 21 ? 'Las 21 partidas clasificatorias tienen resultado.' : 'Faltan ' + (21 - jug) + ' de 21 partidas clasificatorias.') + '</li>' +
-        '<li class="' + (es.empates.length ? 'no' : 'ok') + '">' + ic(es.empates.length ? 'alerta' : 'check') + (es.empates.length ? 'Empate sin resolver entre ' + es.empates.map(function (t) { return t.ids.map(num).join(', '); }).join(' y ') + '. Resuélvelo en la Tabla.' : 'No hay empates que cambien a los semifinalistas.') + '</li>' +
-        '</ul><button class="btn pri wide" data-act="semis"' + (es.ok ? '' : ' disabled') + '>' + ic('llave') + 'Generar semifinales</button></div>';
+  var listas = S.semis && S.semis.seeds.length === es.n;
+  var fin = '<div class="colj"><span class="lbl">Gran final</span>' + (listas ? cruce(partidasDe(S, 'FN')[0], true) : cruceVacio('Gran final', 'Ganador Semifinal 1', 'Ganador Semifinal 2', true)) + '</div>' +
+    '<div class="colj"><span class="lbl">Tercer lugar</span>' + (listas ? cruce(partidasDe(S, 'FN')[1]) : cruceVacio('Tercer lugar', 'Perdedor Semifinal 1', 'Perdedor Semifinal 2')) + '</div>';
+  h += '<div class="llave' + (cu ? ' c4' : '') + '" style="margin-top:14px">';
+  if (!listas) {
+    var pr = es.top;
+    if (cu) {
+      h += '<div class="colj"><span class="lbl">Cuartos · proyección si terminara ahora</span>' +
+        cruceProy('Cuartos 1', pr[0], pr[7], '1.º', '8.º') + cruceProy('Cuartos 2', pr[3], pr[4], '4.º', '5.º') +
+        cruceProy('Cuartos 3', pr[1], pr[6], '2.º', '7.º') + cruceProy('Cuartos 4', pr[2], pr[5], '3.º', '6.º') + '</div>';
+      h += '<div class="colj"><span class="lbl">Semifinales</span>' + cruceVacio('Semifinal 1', 'Ganador Cuartos 1', 'Ganador Cuartos 2', false, 'SF') + cruceVacio('Semifinal 2', 'Ganador Cuartos 3', 'Ganador Cuartos 4', false, 'SF') + '</div>';
+    } else {
+      h += '<div class="colj"><span class="lbl">Proyección si terminara ahora</span>' + cruceProy('Semifinal 1', pr[0], pr[3], '1.º', '4.º') + cruceProy('Semifinal 2', pr[1], pr[2], '2.º', '3.º') + '</div>';
     }
-    return h;
+  } else {
+    var sf = partidasDe(S, 'SF');
+    if (cu) { var qf = partidasDe(S, 'QF'); h += '<div class="colj"><span class="lbl">Cuartos de final</span>' + qf.map(function (m) { return cruce(m); }).join('') + '</div>'; }
+    h += '<div class="colj"><span class="lbl">Semifinales</span>' + cruce(sf[0]) + cruce(sf[1]) + '</div>';
   }
-  var sf = partidasDe(S, 'SF'), fn = partidasDe(S, 'FN');
-  h += '<div class="llave" style="margin-top:14px">';
-  h += '<div class="colj"><span class="lbl">Semifinales</span>' + cruce(sf[0]) + cruce(sf[1]) + '</div>';
-  h += '<div class="colj"><span class="lbl">Gran final</span>' + cruce(fn[0], true) + '</div>';
-  h += '<div class="colj"><span class="lbl">Tercer lugar</span>' + cruce(fn[1]) + '</div>';
-  h += '</div>';
-  if (org && !S.res['SF-1'] && !S.res['SF-2']) h += '<div class="bloqueo"><h4>Semifinales generadas</h4><ul><li class="ok">' + ic('check') + 'Se armaron con la tabla final. Si corriges un resultado clasificatorio, vuelve a generarlas.</li></ul><button class="btn bad" data-act="semisDel">Deshacer semifinales</button></div>';
+  h += fin + '</div>';
+
+  if (org) {
+    var nom = cu ? 'cuartos de final' : 'semifinales';
+    if (!listas) {
+      var jug = clasificatoriasJugadas(S), totC = clasificatoriasTotal(S);
+      h += '<div class="bloqueo"><h4>Generar ' + nom + '</h4><ul>' +
+        '<li class="' + (jug >= totC ? 'ok' : 'no') + '">' + ic(jug >= totC ? 'check' : 'alerta') + (jug >= totC ? 'Las ' + totC + ' partidas clasificatorias tienen resultado.' : 'Faltan ' + (totC - jug) + ' de ' + totC + ' partidas clasificatorias.') + '</li>' +
+        '<li class="' + (es.empates.length ? 'no' : 'ok') + '">' + ic(es.empates.length ? 'alerta' : 'check') + (es.empates.length ? 'Empate sin resolver entre ' + es.empates.map(function (t) { return t.ids.map(num).join(', '); }).join(' y ') + '. Resuélvelo en la Tabla.' : 'No hay empates que cambien a los ' + es.n + ' clasificados.') + '</li>' +
+        '</ul><button class="btn pri wide" data-act="semis"' + (es.ok ? '' : ' disabled') + '>' + ic('llave') + 'Generar ' + nom + '</button></div>';
+    } else if (!hayResultadosEliminatoria(S)) {
+      h += '<div class="bloqueo"><h4>' + (cu ? 'Cuartos de final generados' : 'Semifinales generadas') + '</h4><ul><li class="ok">' + ic('check') + 'Se armaron con la tabla final. Si corriges un resultado clasificatorio, vuelve a generarlas.</li></ul><button class="btn bad" data-act="semisDel">Deshacer ' + nom + '</button></div>';
+    }
+    h += tarjetaAdmin();
+  }
   return h;
+}
+
+/* Tarjeta del administrador: rondas clasificatorias y formato de eliminatorias. */
+function tarjetaAdmin() {
+  var cu = formatoDe(S) === 'cuartos', r4 = S.rondas === 4;
+  var bloqF = hayResultadosEliminatoria(S);
+  var bloqR = !!S.semis || (r4 && Object.keys(S.res).some(function (k) { return /^R4-/.test(k); }));
+  var motivoR = S.semis ? 'Las eliminatorias ya están generadas: deshazlas antes de cambiar las rondas.' : 'La Ronda 4 ya tiene resultados: bórralos antes de quitarla.';
+  return '<div class="bloqueo"><h4>Formato del campeonato</h4><ul>' +
+    '<li class="ok">' + ic('mesas') + '<span>Rondas clasificatorias: <b style="color:var(--ink)">' + (r4 ? '4' : '3') + '</b> (' + clasificatoriasTotal(S) + ' partidas).</span></li>' +
+    '<li class="ok">' + ic('llave') + '<span>Eliminatorias: <b style="color:var(--ink)">' + (cu ? 'cuartos de final (clasifican 8)' : 'semifinales (clasifican 4)') + '</b>.</span></li>' +
+    (bloqR ? '<li class="no">' + ic('alerta') + motivoR + '</li>' : '') +
+    (bloqF ? '<li class="no">' + ic('alerta') + 'Ya hay resultados de eliminatorias: bórralos antes de cambiar a ' + (cu ? 'semifinales' : 'cuartos') + '.</li>' : '') +
+    '<li class="ok">' + ic('candado') + 'Estos cambios necesitan el PIN de administrador y se pueden deshacer.</li>' +
+    '</ul><div class="admin-acts">' +
+    '<button class="btn" data-act="adm" data-tipo="rondas"' + (bloqR ? ' disabled' : '') + '>' + ic('mesas') + (r4 ? 'Quitar Ronda 4' : 'Agregar Ronda 4') + '</button>' +
+    '<button class="btn" data-act="adm" data-tipo="formato"' + (bloqF ? ' disabled' : '') + '>' + ic('llave') + (cu ? 'Volver a semifinales' : 'Cambiar a cuartos de final') + '</button>' +
+    '</div></div>';
 }
 
 function ladoSimple(id, sc, cls, ph) {
@@ -803,8 +853,9 @@ function ladoSimple(id, sc, cls, ph) {
 function cruceProy(t, a, b, sa, sb) {
   return '<div class="cruce proy"><h4>' + t + '<span>' + sa + ' contra ' + sb + '</span></h4>' + ladoSimple(a, null, '', '') + ladoSimple(b, null, '', '') + '</div>';
 }
-function cruceVacio(t, pa, pb, fin) {
-  return '<div class="cruce' + (fin ? ' final' : '') + '"><h4>' + t + '<span>' + (S.horas.FN ? esc(S.horas.FN) : '') + '</span></h4>' + ladoSimple(null, null, '', pa) + ladoSimple(null, null, '', pb) + '</div>';
+function cruceVacio(t, pa, pb, fin, etapa) {
+  var hr = S.horas[etapa || 'FN'];
+  return '<div class="cruce' + (fin ? ' final' : '') + '"><h4>' + t + '<span>' + (hr ? esc(hr) : '') + '</span></h4>' + ladoSimple(null, null, '', pa) + ladoSimple(null, null, '', pb) + '</div>';
 }
 function cruce(m, fin) {
   var r = S.res[m.id], lg = ladoGanador(r);
@@ -836,7 +887,7 @@ function vParejas() {
   if (!lista.length) return h + '<div class="vacio"><b>Sin resultados</b>No encontramos a nadie con “' + esc(ui.q) + '”. Revisa cómo está escrito.</div>';
   h += '<div class="plist">';
   lista.forEach(function (p) {
-    var riv = ['R1', 'R2', 'R3'].map(function (r) {
+    var riv = rondasDe(S).map(function (r) {
       var m = partidasDe(S, r).filter(function (x) { return x.a === p.id || x.b === p.id; })[0];
       var o = P(m.a === p.id ? m.b : m.a), res = S.res[m.id];
       var mio = res ? (m.a === p.id ? res.a : res.b) : null;
@@ -844,7 +895,7 @@ function vParejas() {
     }).join('');
     var yo = p.id === miPareja;
     h += '<article class="pc' + (yo ? ' yo' : '') + '"><div class="h"><span class="num">' + num(p.id) + '</span><div class="nms"><b>' + nombres(p) + '</b>' + emp(p) + '</div></div>' +
-      '<div class="riv">' + riv + '</div><div class="ft">' +
+      '<div class="riv' + (S.rondas === 4 ? ' r4' : '') + '">' + riv + '</div><div class="ft">' +
       (yo ? '<button class="btn" data-act="olvidar">' + ic('x') + 'Dejar de seguir</button>' : '<button class="btn" data-act="soy" data-id="' + p.id + '">' + ic('estrella') + 'Esta es mi pareja</button>') +
       (org ? '<button class="btn" data-act="editar" data-id="' + p.id + '">' + ic('lapiz') + 'Editar</button>' : '') +
       '</div></article>';
@@ -855,16 +906,19 @@ function vParejas() {
 /* ---------- Vista: Reglas ---------- */
 function vReglas() {
   var h = '<h2 class="vt">Reglas del campeonato</h2><p class="vs">Campeonato Interempresarial de 40 de GLOBECO LATAM, entre colaboradores de GTM, PRAVIA y FLUIDMAQ.</p>';
-  h += '<div class="cifras"><div><b>14</b><small>parejas</small></div><div><b>7</b><small>mesas a la vez</small></div><div><b>25</b><small>partidas oficiales</small></div><div><b>120</b><small>puntos máximos</small></div></div>';
+  h += '<div class="cifras"><div><b>14</b><small>parejas</small></div><div><b>7</b><small>mesas a la vez</small></div><div><b>' + totalPartidas(S) + '</b><small>partidas oficiales</small></div><div><b>' + 40 * rondasDe(S).length + '</b><small>puntos máximos</small></div></div>';
   h += '<div class="reglas">' +
-    '<div class="regla"><h3>' + ic('mesas') + 'Formato</h3><ul><li><b>3 rondas clasificatorias</b> de 7 partidas. Todas las parejas juegan las 3, sin eliminación.</li><li>Luego <b>2 semifinales</b>, la <b>gran final</b> y la partida por el <b>tercer lugar</b>.</li><li>Ninguna pareja repite rival en las rondas clasificatorias.</li></ul></div>' +
+    '<div class="regla"><h3>' + ic('mesas') + 'Formato</h3><ul><li><b>' + rondasDe(S).length + ' rondas clasificatorias</b> de 7 partidas. Todas las parejas juegan las ' + rondasDe(S).length + ', sin eliminación.</li><li>Luego ' + (formatoDe(S) === 'cuartos' ? '<b>4 cuartos de final</b>, <b>2 semifinales</b>' : '<b>2 semifinales</b>') + ', la <b>gran final</b> y la partida por el <b>tercer lugar</b>.</li><li>Ninguna pareja repite rival en las rondas clasificatorias.</li></ul></div>' +
     '<div class="regla"><h3>' + ic('reloj') + 'Cada partida</h3><ul><li>Dura <b>máximo 25 minutos</b> o termina cuando una pareja llega a <b>40 puntos</b>.</li><li>El marcador máximo por partida es 40.</li><li>En las rondas clasificatorias <b>sí se permite empate</b>: si termina 32 a 32, cada pareja suma 32.</li></ul></div>' +
-    '<div class="regla"><h3>' + ic('tabla') + 'Puntos acumulados</h3><p>Se suman <b>todos los puntos</b> de las 3 rondas, ganes, pierdas o empates. Ejemplo: 40 + 32 + 38 = <b>110 puntos</b>. Las 4 parejas con más puntos pasan a semifinales.</p></div>' +
-    '<div class="regla"><h3>' + ic('alerta') + 'Si hay empate en la tabla</h3><ol><li>Más partidas ganadas.</li><li>Mayor diferencia entre puntos a favor y en contra.</li><li>Enfrentamiento directo, si las dos parejas jugaron entre sí.</li><li>Partida corta a 10 puntos o, si no hay tiempo, sorteo autorizado por el organizador.</li></ol><p style="margin-top:8px">Las semifinales no se generan mientras haya un empate sin resolver que afecte a los 4 primeros.</p></div>' +
-    '<div class="regla"><h3>' + ic('llave') + 'Semifinales y finales</h3><ul><li>Semifinal 1: <b>1.º contra 4.º</b>. Semifinal 2: <b>2.º contra 3.º</b>.</li><li>Ganadores a la gran final; perdedores al tercer lugar.</li><li><b>No hay empates:</b> se juegan manos adicionales hasta tener ganador. El marcador original se respeta.</li></ul></div>' +
+    '<div class="regla"><h3>' + ic('tabla') + 'Puntos acumulados</h3><p>Se suman <b>todos los puntos</b> de las ' + rondasDe(S).length + ' rondas, ganes, pierdas o empates. Ejemplo: ' + (S.rondas === 4 ? '40 + 32 + 38 + 25 = <b>135 puntos</b>' : '40 + 32 + 38 = <b>110 puntos</b>') + '. ' + (formatoDe(S) === 'cuartos' ? 'Las 8 parejas con más puntos pasan a cuartos de final.' : 'Las 4 parejas con más puntos pasan a semifinales.') + '</p></div>' +
+    '<div class="regla"><h3>' + ic('alerta') + 'Si hay empate en la tabla</h3><ol><li>Más partidas ganadas.</li><li>Mayor diferencia entre puntos a favor y en contra.</li><li>Enfrentamiento directo, si las dos parejas jugaron entre sí.</li><li>Partida corta a 10 puntos o, si no hay tiempo, sorteo autorizado por el organizador.</li></ol><p style="margin-top:8px">Las eliminatorias no se generan mientras haya un empate sin resolver que afecte a los ' + clasificanDe(S) + ' primeros.</p></div>' +
+    '<div class="regla"><h3>' + ic('llave') + 'Eliminatorias y finales</h3><ul>' + (formatoDe(S) === 'cuartos'
+      ? '<li>Cuartos: <b>1.º contra 8.º</b>, <b>4.º contra 5.º</b>, <b>2.º contra 7.º</b> y <b>3.º contra 6.º</b>.</li><li>Semifinal 1: ganadores de Cuartos 1 y 2. Semifinal 2: ganadores de Cuartos 3 y 4.</li>'
+      : '<li>Semifinal 1: <b>1.º contra 4.º</b>. Semifinal 2: <b>2.º contra 3.º</b>.</li>') + '<li>Ganadores a la gran final; perdedores al tercer lugar.</li><li><b>No hay empates:</b> se juegan manos adicionales hasta tener ganador. El marcador original se respeta.</li></ul></div>' +
     '<div class="regla"><h3>' + ic('candado') + 'Resultados oficiales</h3><p>Solo los organizadores, con su PIN, pueden anotar resultados. Esta página se actualiza sola cada pocos segundos en todos los celulares.</p></div>' +
     '</div>';
   if (org) {
+    h += tarjetaAdmin();
     h += '<div class="bloqueo"><h4>Datos del evento</h4><ul><li class="ok">' + ic('reloj') + (S.evento.fecha || 'Sin fecha') + ' · ' + (S.evento.lugar || 'Sin lugar') + '</li></ul><button class="btn" data-act="evento">' + ic('lapiz') + 'Editar fecha y lugar</button></div>';
   }
   return h;
@@ -901,24 +955,65 @@ async function entrar(valor, btn) {
   cargandoBtn(btn, true, 'Verificando…');
   try {
     var ok;
-    if (LOCAL) ok = valor === CONFIG.PIN_PRUEBA;
-    else { var j = await post({ action: 'login', pin: valor }); ok = j.ok; }
+    var r = 'org';
+    if (LOCAL) { ok = valor === CONFIG.PIN_PRUEBA || valor === CONFIG.PIN_ADMIN_PRUEBA; if (valor === CONFIG.PIN_ADMIN_PRUEBA) r = 'admin'; }
+    else { var j = await post({ action: 'login', pin: valor }); ok = j.ok; r = j.rol || 'org'; }
     if (!ok) { cargandoBtn(btn, false); err('PIN incorrecto. Pídelo al encargado del campeonato.'); $('#pinIn').value = ''; $('#pinIn').focus(); return; }
-    pin = valor; org = true; localStorage.setItem('jea-pin', pin);
-    cerrar(); pintar(); toast('Modo organizador activado');
+    pin = valor; org = true; rol = r; localStorage.setItem('jea-pin', pin); localStorage.setItem('jea-rol', rol);
+    cerrar(); pintar(); toast(rol === 'admin' ? 'Modo administrador activado' : 'Modo organizador activado');
   } catch (e) {
     cargandoBtn(btn, false); err('No pudimos verificar el PIN. Revisa la conexión e intenta otra vez.');
   }
 }
 
-function salir() { pin = ''; org = false; localStorage.removeItem('jea-pin'); pintar(); }
+function salir() { pin = ''; org = false; rol = 'org'; localStorage.removeItem('jea-pin'); localStorage.removeItem('jea-rol'); pintar(); }
+
+/* Cambios de administrador (rondas y formato): siempre piden el PIN de
+   administrador, salvo que este celular ya haya entrado con él. */
+function hojaAdmin(tipo) {
+  var tit, txt, op;
+  if (tipo === 'rondas') {
+    var r4 = S.rondas === 4;
+    op = { type: 'rondas', n: r4 ? 3 : 4 };
+    tit = r4 ? 'Quitar la Ronda 4' : 'Agregar la Ronda 4';
+    txt = r4 ? 'La clasificación vuelve a 3 rondas (21 partidas, máximo 120 puntos).'
+      : 'Se juega una ronda más antes de las eliminatorias: 7 partidas, unos 25 minutos más. Nadie repite rival y el máximo sube a 160 puntos. Las mesas y rivales de la Ronda 4 ya quedan publicados.';
+  } else {
+    var cu = formatoDe(S) === 'cuartos';
+    op = { type: 'formato', f: cu ? 'semis' : 'cuartos' };
+    tit = cu ? 'Volver a semifinales' : 'Cambiar a cuartos de final';
+    txt = cu ? 'Clasificarán solo las <b>4 primeras</b> parejas: 1.º contra 4.º y 2.º contra 3.º.'
+      : 'Clasificarán las <b>8 primeras</b> parejas: 1.º contra 8.º, 4.º contra 5.º, 2.º contra 7.º y 3.º contra 6.º. Se suman 4 partidas, unos 25 minutos más.';
+    if (S.semis) txt += ' Las llaves ya armadas se deshacen y hay que generarlas otra vez.';
+  }
+  hojaAdmin.op = op;
+  abrir('<h3 id="hojaT">' + tit + '</h3><p class="s">' + txt + ' Se puede deshacer después con este mismo PIN.</p>' +
+    '<form id="fAdm">' +
+    (rol === 'admin' ? '' : '<label class="s" for="admIn" style="display:block;margin-bottom:6px">PIN de administrador</label><input class="pin" id="admIn" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="off" placeholder="••••" autofocus>') +
+    '<div class="err" role="alert"></div><div class="pie-hoja"><button class="btn pri wide" type="submit">' + tit + '</button></div></form>');
+}
+async function guardarAdmin(btn) {
+  var adm = rol === 'admin' ? pin : $('#admIn').value.trim();
+  if (!/^\d{4}$/.test(adm)) return err('Escribe el PIN de administrador (4 dígitos).');
+  if (LOCAL && adm !== CONFIG.PIN_ADMIN_PRUEBA) return err('PIN de administrador incorrecto.');
+  var op = hojaAdmin.op;
+  cargandoBtn(btn, true);
+  try {
+    await enviar(op, adm);
+    ui.etapa = null; cerrar();
+    toast(op.type === 'rondas' ? (op.n === 4 ? 'Ronda 4 agregada' : 'Ronda 4 quitada') : (op.f === 'cuartos' ? 'Ahora clasifican 8 a cuartos de final' : 'De vuelta a semifinales'));
+  } catch (e) {
+    cargandoBtn(btn, false); err(e.message || 'No se pudo cambiar.');
+    var i = $('#admIn'); if (i) { i.value = ''; i.focus(); }
+  }
+}
 
 var marc = null;
 function hojaResultado(id) {
   var m = todasLasPartidas(S).filter(function (x) { return x.id === id; })[0];
   if (!m) return;
   var r = S.res[id];
-  var playoff = m.etapa === 'SF' || m.etapa === 'FN';
+  var playoff = m.etapa === 'QF' || m.etapa === 'SF' || m.etapa === 'FN';
   marc = { m: m, a: r ? r.a : '', b: r ? r.b : '', w: r ? r.w : null, playoff: playoff };
   var A = P(m.a), B = P(m.b);
   function lm(k, p) {
@@ -1078,11 +1173,13 @@ document.addEventListener('click', async function (ev) {
     else if (a === 'semis') {
       var es = estadoSemis(S);
       if (!es.ok) return toast(es.motivos[0]);
-      var nm = es.top4.map(function (id, i) { return (i + 1) + '.º ' + nombresTxt(P(id)); }).join('\n');
-      if (!confirm('Se generarán las semifinales con:\n\n' + nm + '\n\n¿Continuar?')) return;
-      await enviar({ type: 'semis', seeds: es.top4 }); ui.etapa = 'SF'; toast('Semifinales generadas');
+      var cu2 = formatoDe(S) === 'cuartos';
+      var nm = es.top.map(function (id, i) { return (i + 1) + '.º ' + nombresTxt(P(id)); }).join('\n');
+      if (!confirm('Se generarán ' + (cu2 ? 'los cuartos de final' : 'las semifinales') + ' con:\n\n' + nm + '\n\n¿Continuar?')) return;
+      await enviar({ type: 'semis', seeds: es.top }); ui.etapa = cu2 ? 'QF' : 'SF'; toast(cu2 ? 'Cuartos de final generados' : 'Semifinales generadas');
     }
-    else if (a === 'semisDel') { if (confirm('¿Deshacer las semifinales?')) await enviar({ type: 'semis', seeds: null }); }
+    else if (a === 'semisDel') { if (confirm(formatoDe(S) === 'cuartos' ? '¿Deshacer los cuartos de final?' : '¿Deshacer las semifinales?')) await enviar({ type: 'semis', seeds: null }); }
+    else if (a === 'adm') hojaAdmin(t.dataset.tipo);
     else if (a === 'copiar') { await navigator.clipboard.writeText(urlPublica()); toast('Enlace copiado'); }
     else if (a === 'compartir') { navigator.share({ title: 'Campeonato de 40 · GLOBECO LATAM', url: urlPublica() }).catch(function () {}); }
   } catch (e) {
@@ -1097,6 +1194,7 @@ document.addEventListener('submit', async function (ev) {
   try {
     if (f.id === 'fPin') return entrar($('#pinIn').value.trim(), btn);
     if (f.id === 'fRes') return guardarRes(btn);
+    if (f.id === 'fAdm') return guardarAdmin(btn);
     cargandoBtn(btn, true);
     if (f.id === 'fPar') await enviar({ type: 'pareja', id: Number(btn.dataset.id), j1: $('#pj1').value, j2: $('#pj2').value, emp: $('#pemp').value });
     else if (f.id === 'fHora') await enviar({ type: 'hora', etapa: f.dataset.etapa, hora: $('#hIn').value });
@@ -1108,6 +1206,7 @@ document.addEventListener('submit', async function (ev) {
 document.addEventListener('input', function (ev) {
   if (ev.target.id === 'q') { ui.q = ev.target.value; pintar(); }
   else if (ev.target.id === 'sc-a' || ev.target.id === 'sc-b') { ev.target.value = ev.target.value.replace(/\D/g, ''); actualizarMarc(); }
+  else if (ev.target.id === 'admIn') ev.target.value = ev.target.value.replace(/\D/g, '');
   else if (ev.target.id === 'pinIn') {
     ev.target.value = ev.target.value.replace(/\D/g, '');
     if (ev.target.value.length === 4) entrar(ev.target.value, $('#fPin [type=submit]'));

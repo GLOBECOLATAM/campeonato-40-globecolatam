@@ -4,6 +4,9 @@
  *
  * Hojas:
  *  - Config     → B1 tiene el PIN de 4 dígitos de los organizadores. Cámbialo ahí cuando quieras.
+ *                 B2 tiene el PIN de administrador: además de anotar, puede cambiar
+ *                 entre semifinales y cuartos de final, y agregar o quitar la Ronda 4.
+ *                 Debe ser distinto al de B1.
  *  - Estado     → A1 guarda el campeonato completo (no lo edites a mano).
  *  - Bitacora   → cada cambio que hace un organizador, con fecha y hora.
  *
@@ -26,15 +29,28 @@ function configurar() {
   if (!est.getRange('A1').getValue()) est.getRange('A1').setValue(JSON.stringify(estadoInicial()));
   var bit = hoja_(ss, 'Bitacora');
   if (!bit.getRange('A1').getValue()) bit.getRange('A1:C1').setValues([['Fecha', 'Operación', 'Detalle']]);
+  configurarAdmin_(cfg);
   CacheService.getScriptCache().remove(CACHE_KEY);
   return 'Listo. Ahora escribe el PIN en la hoja Config, celda B1.';
 }
 
+function configurarAdmin_(cfg) {
+  if (cfg.getRange('A2').getValue()) return;
+  cfg.getRange('A2').setValue('PIN administrador');
+  cfg.getRange('B2').setNumberFormat('@');
+  cfg.getRange('A4').setValue('Escribe en B2 otro PIN de 4 dígitos, distinto al de B1. Con ese PIN se cambia entre semifinales y cuartos de final, y se agrega o quita la Ronda 4.');
+}
+
 function asegurar_() {
   var props = PropertiesService.getScriptProperties();
-  if (props.getProperty('LISTO')) return;
-  configurar();
-  props.setProperty('LISTO', '1');
+  if (!props.getProperty('LISTO')) {
+    configurar();
+    props.setProperty('LISTO', '1');
+    props.setProperty('LISTO_ADMIN', '1');
+  } else if (!props.getProperty('LISTO_ADMIN')) {
+    configurarAdmin_(hoja_(libro_(), 'Config'));
+    props.setProperty('LISTO_ADMIN', '1');
+  }
 }
 
 function doGet(e) {
@@ -51,13 +67,16 @@ function doPost(e) {
   var body;
   try { body = JSON.parse(e.postData.contents); } catch (x) { return json_({ ok: false, error: 'Solicitud inválida.' }); }
 
-  if (!pinValido_(body.pin)) {
+  var rol = rolDe_(body.pin);
+  if (!rol) {
     Utilities.sleep(1500); // frena a quien intente adivinar el PIN
     return json_({ ok: false, error: 'PIN incorrecto.', code: 'pin' });
   }
-  if (body.action === 'login') return json_({ ok: true });
+  if (body.action === 'login') return json_({ ok: true, rol: rol });
 
   if (body.action === 'op') {
+    if (body.op && (body.op.type === 'formato' || body.op.type === 'rondas') && rol !== 'admin')
+      return json_({ ok: false, error: 'Este cambio necesita el PIN de administrador.', code: 'admin' });
     var lock = LockService.getScriptLock();
     if (!lock.tryLock(10000)) return json_({ ok: false, error: 'El servidor está ocupado. Intenta otra vez.' });
     try {
@@ -89,11 +108,18 @@ function leerTexto_() {
   return txt;
 }
 
-function pinValido_(pin) {
+/* 'admin' si coincide con B2, 'org' si coincide con B1, null si no.
+   Un PIN vacío o que no sea de 4 dígitos en la hoja no deja entrar a nadie. */
+function rolDe_(pin) {
   var h = libro_().getSheetByName('Config');
-  var real = h ? String(h.getRange('B1').getDisplayValue() || '').trim() : '';
-  if (!/^\d{4}$/.test(real)) return false; // sin PIN configurado nadie puede escribir
-  return String(pin || '') === real;
+  if (!h) return null;
+  var v = h.getRange('B1:B2').getDisplayValues();
+  var org = String(v[0][0] || '').trim(), adm = String(v[1][0] || '').trim();
+  var p = String(pin || '');
+  if (!/^\d{4}$/.test(p)) return null;
+  if (/^\d{4}$/.test(adm) && p === adm) return 'admin';
+  if (/^\d{4}$/.test(org) && p === org) return 'org';
+  return null;
 }
 
 function libro_() {
