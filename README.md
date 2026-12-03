@@ -32,6 +32,10 @@ El código QR está en [`qr.png`](qr.png) y también se abre desde el botón QR 
 
 Para cambiar el PIN, edita la celda B1 de la hoja Config. Todos los cambios quedan registrados en la hoja **Bitacora**.
 
+### Enfrentamientos ocultos y cuenta regresiva
+
+Hasta que el administrador toque **Generar enfrentamientos** (en Partidas o en la tarjeta *Formato del campeonato*), la página muestra una cuenta regresiva hasta el inicio y las mesas con blur. El servidor no envía quién juega contra quién mientras estén ocultos. La fecha de la cuenta regresiva está en `logic.js` (`TORNEO.inicioEvento` y `TORNEO.inicioTexto`). Se pueden volver a ocultar mientras no haya resultados.
+
 ### PIN de administrador (opcional)
 
 En la celda **B2** de la hoja Config va un segundo PIN de 4 dígitos, distinto al de B1. Con él, en la pestaña **Finales** (o en **Reglas**), la tarjeta *Formato del campeonato* permite:

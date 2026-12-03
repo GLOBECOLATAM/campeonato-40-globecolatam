@@ -86,6 +86,23 @@ svg.i{width:20px;height:20px;flex:0 0 auto;fill:none;stroke:currentColor;stroke-
 .reloj .t{font-family:'Bebas Neue',sans-serif;font-size:52px;line-height:.85;letter-spacing:.02em}
 .reloj small{display:block;font-size:11.5px;color:var(--muted);margin-top:4px}
 .reloj.fin .t{color:var(--amber-tx)}
+/* Cuenta regresiva y enfrentamientos ocultos */
+.live.cuenta{grid-template-columns:1fr;gap:12px}
+.live.cuenta .etapa{font-size:30px;color:var(--muted)}
+.cd{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.cd div{text-align:center;padding:12px 4px 10px;border-radius:var(--r-md);background:var(--surface-2);border:1px solid var(--line)}
+.cd b{display:block;font-family:'Bebas Neue',sans-serif;font-weight:400;font-size:52px;line-height:.9;background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent}
+.cd small{display:block;font-size:11px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin-top:4px}
+@media(min-width:900px){.cd b{font-size:72px}}
+.ocultas{position:relative}
+.ocultas .mesas{filter:blur(7px) saturate(.6);opacity:.55;user-select:none;pointer-events:none}
+.sello{position:absolute;inset:0;display:grid;place-items:start center;padding:28px 16px}
+.sello>div{max-width:360px;text-align:center;padding:22px 20px;border-radius:var(--r-lg);background:var(--panel);border:1px solid var(--line-2);box-shadow:var(--shadow)}
+.sello svg.i{width:30px;height:30px;color:var(--teal-tx);margin-bottom:6px}
+.sello b{display:block;font-family:'Bebas Neue',sans-serif;font-weight:400;font-size:30px;line-height:1}
+.sello p{margin-top:8px;font-size:14px;line-height:1.45;color:var(--muted)}
+.sello .btn{margin-top:14px}
+.riv.oc div{filter:blur(5px);user-select:none}
 .barra{grid-column:1/-1;height:6px;border-radius:6px;background:var(--surface-2);overflow:hidden;margin-top:6px}
 .barra i{display:block;height:100%;background:var(--grad);border-radius:6px;transition:width .6s cubic-bezier(.2,.8,.2,1)}
 
@@ -579,9 +596,16 @@ function pintar() {
 }
 
 /* Marcador en vivo arriba de todo */
+function cuentaHtml() {
+  return '<section class="live cuenta" aria-label="Cuenta regresiva"><div class="etapa">' + (ahora() < TORNEO.inicioEvento ? 'El campeonato empieza en' : '¡Ya casi! Los enfrentamientos se publican en un momento') + '</div>' +
+    '<div class="cd" data-cuenta="' + TORNEO.inicioEvento + '" role="timer"><div><b>--</b><small>días</small></div><div><b>--</b><small>horas</small></div><div><b>--</b><small>min</small></div><div><b>--</b><small>seg</small></div></div>' +
+    '<div class="meta"><span>Inicio: <b>' + esc(TORNEO.inicioTexto) + '</b></span><span>Los enfrentamientos se revelan al iniciar</span></div></section>';
+}
+
 function cabecera() {
   var e = etapaActual(S);
   var h = '';
+  if (!S.revelado) return cuentaHtml() + avisos();
   var titulo, meta = [], etapaReloj = null;
   var jugadas = clasificatoriasJugadas(S);
   var totC = clasificatoriasTotal(S);
@@ -619,6 +643,11 @@ function cabecera() {
   h += '<div class="barra" role="progressbar" aria-label="Avance del campeonato" aria-valuemin="0" aria-valuemax="' + total + '" aria-valuenow="' + hechasT + '"><i style="width:' + (hechasT / total * 100) + '%"></i></div>';
   h += '</section>';
 
+  return h + avisos();
+}
+
+function avisos() {
+  var h = '';
   if (miPareja && P(miPareja)) h += miProxima();
   if (LOCAL) h += '<div class="aviso info">' + ic('alerta') + '<div><b>Modo prueba.</b> Todavía no hay servidor conectado: lo que se anote se guarda solo en este dispositivo. PIN de prueba: <b>' + CONFIG.PIN_PRUEBA + '</b>.</div></div>';
   else if (sinRed) h += '<div class="aviso warn">' + ic('alerta') + '<div><b>Sin conexión.</b> Mostramos lo último que se cargó. Se actualiza solo cuando vuelva la señal.</div></div>';
@@ -634,6 +663,12 @@ function relojHtml(etapa) {
 }
 
 function tic() {
+  document.querySelectorAll('[data-cuenta]').forEach(function (el) {
+    var rest = Math.max(0, Number(el.dataset.cuenta) - ahora());
+    var v = [Math.floor(rest / 86400000), Math.floor(rest % 86400000 / 3600000), Math.floor(rest % 3600000 / 60000), Math.floor(rest % 60000 / 1000)];
+    el.querySelectorAll('b').forEach(function (b, i) { b.textContent = pad(v[i]); });
+    if (!rest && !tic.llego) { tic.llego = true; pintar(); } // cambia el título una sola vez al llegar la hora
+  });
   document.querySelectorAll('[data-reloj]').forEach(function (el) {
     var ini = Number(el.dataset.reloj);
     if (!ini) return;
@@ -650,6 +685,7 @@ function tic() {
 
 function miProxima() {
   var p = P(miPareja), txt = '';
+  if (!S.revelado) return '<div class="mia">' + ic('estrella') + '<div class="tx">' + esc(nombresTxt(p)) + ' · Tu mesa y tus rivales aparecen aquí apenas se generen los enfrentamientos.</div><button data-act="olvidar">Cambiar</button></div>';
   var todas = todasLasPartidas(S).filter(function (m) { return m.a === miPareja || m.b === miPareja; });
   var prox = todas.filter(function (m) { return !S.res[m.id]; })[0];
   if (prox) {
@@ -690,7 +726,7 @@ function panelEtapa(k) {
   if (org) {
     h += '<div class="acts">';
     h += '<button class="btn" data-act="hora" data-etapa="' + k + '">' + ic('lapiz') + 'Hora</button>';
-    if (ms.length) h += S.inicio[k]
+    if (ms.length && (S.revelado || !/^R/.test(k))) h += S.inicio[k]
       ? '<button class="btn" data-act="parar" data-etapa="' + k + '">' + ic('stop') + 'Quitar reloj</button>'
       : '<button class="btn pri" data-act="iniciar" data-etapa="' + k + '">' + ic('play') + 'Iniciar 25 min</button>';
     h += '</div>';
@@ -703,6 +739,10 @@ function panelEtapa(k) {
       : k === 'SF' ? (cu ? 'Se juegan entre los 4 ganadores de cuartos de final.' : 'Se arman con las 4 parejas con más puntos al terminar la Ronda 3: 1.º contra 4.º y 2.º contra 3.º.')
       : 'Se juegan cuando terminen las dos semifinales.';
     h += '<div style="padding:16px"><div class="vacio"><b>' + vt + '</b>' + vx + '</div></div>';
+  } else if (/^R/.test(k) && !S.revelado) {
+    h += '<div class="ocultas"><div class="mesas" aria-hidden="true">' + ms.map(mesaOculta).join('') + '</div>' +
+      '<div class="sello"><div>' + ic('candado') + '<b>Enfrentamientos en secreto</b><p>Se revelan al iniciar el campeonato, ' + esc(TORNEO.inicioTexto) + '.</p>' +
+      (org ? '<button class="btn pri" data-act="adm" data-tipo="revelar">' + ic('llave') + 'Generar enfrentamientos</button>' : '') + '</div></div></div>';
   } else {
     h += '<div class="mesas">' + ms.map(mesaHtml).join('') + '</div>';
   }
@@ -710,6 +750,13 @@ function panelEtapa(k) {
 }
 
 function horaDe(ts) { var d = new Date(ts - desfase); return pad(d.getHours()) + ':' + pad(d.getMinutes()); }
+
+/* Mesa de relleno para el blur: nombres inventados, nunca los reales. */
+function mesaOculta(m) {
+  var f = ['Jugador · Jugadora', 'Nombre · Apellido', 'Pareja · Sorpresa', 'Quién · Será'];
+  function lado(i) { return '<div class="lado"><span class="n">' + pad(((m.mesa * 3 + i * 5) % 14) + 1) + '</span><span class="nm"><span class="j">' + f[(m.mesa + i) % 4] + '</span></span><span class="sc">–</span></div>'; }
+  return '<div class="m"><div class="mn"><small>Mesa</small><b>' + m.mesa + '</b></div><div class="lados">' + lado(0) + lado(1) + '</div><div class="estado"><span class="tag">Por revelar</span></div></div>';
+}
 
 function mesaHtml(m) {
   var r = S.res[m.id];
@@ -834,13 +881,17 @@ function tarjetaAdmin() {
   var bloqF = hayResultadosEliminatoria(S);
   var bloqR = !!S.semis || (r4 && Object.keys(S.res).some(function (k) { return /^R4-/.test(k); }));
   var motivoR = S.semis ? 'Las eliminatorias ya están generadas: deshazlas antes de cambiar las rondas.' : 'La Ronda 4 ya tiene resultados: bórralos antes de quitarla.';
+  var hayRes = Object.keys(S.res).length > 0;
   return '<div class="bloqueo"><h4>Formato del campeonato</h4><ul>' +
+    '<li class="ok">' + ic(S.revelado ? 'check' : 'candado') + '<span>Enfrentamientos: <b style="color:var(--ink)">' + (S.revelado ? 'publicados' : 'ocultos hasta el inicio') + '</b>.</span></li>' +
     '<li class="ok">' + ic('mesas') + '<span>Rondas clasificatorias: <b style="color:var(--ink)">' + (r4 ? '4' : '3') + '</b> (' + clasificatoriasTotal(S) + ' partidas).</span></li>' +
     '<li class="ok">' + ic('llave') + '<span>Eliminatorias: <b style="color:var(--ink)">' + (cu ? 'cuartos de final (clasifican 8)' : 'semifinales (clasifican 4)') + '</b>.</span></li>' +
     (bloqR ? '<li class="no">' + ic('alerta') + motivoR + '</li>' : '') +
     (bloqF ? '<li class="no">' + ic('alerta') + 'Ya hay resultados de eliminatorias: bórralos antes de cambiar a ' + (cu ? 'semifinales' : 'cuartos') + '.</li>' : '') +
     '<li class="ok">' + ic('candado') + 'Estos cambios necesitan el PIN de administrador y se pueden deshacer.</li>' +
     '</ul><div class="admin-acts">' +
+    (S.revelado ? (hayRes ? '' : '<button class="btn" data-act="adm" data-tipo="revelar">' + ic('candado') + 'Volver a ocultar enfrentamientos</button>')
+      : '<button class="btn pri" data-act="adm" data-tipo="revelar">' + ic('llave') + 'Generar enfrentamientos</button>') +
     '<button class="btn" data-act="adm" data-tipo="rondas"' + (bloqR ? ' disabled' : '') + '>' + ic('mesas') + (r4 ? 'Quitar Ronda 4' : 'Agregar Ronda 4') + '</button>' +
     '<button class="btn" data-act="adm" data-tipo="formato"' + (bloqF ? ' disabled' : '') + '>' + ic('llave') + (cu ? 'Volver a semifinales' : 'Cambiar a cuartos de final') + '</button>' +
     '</div></div>';
@@ -888,6 +939,7 @@ function vParejas() {
   h += '<div class="plist">';
   lista.forEach(function (p) {
     var riv = rondasDe(S).map(function (r) {
+      if (!S.revelado) return '<div><small>' + r + ' · Mesa ?</small><span>Rival por revelar</span></div>';
       var m = partidasDe(S, r).filter(function (x) { return x.a === p.id || x.b === p.id; })[0];
       var o = P(m.a === p.id ? m.b : m.a), res = S.res[m.id];
       var mio = res ? (m.a === p.id ? res.a : res.b) : null;
@@ -895,7 +947,7 @@ function vParejas() {
     }).join('');
     var yo = p.id === miPareja;
     h += '<article class="pc' + (yo ? ' yo' : '') + '"><div class="h"><span class="num">' + num(p.id) + '</span><div class="nms"><b>' + nombres(p) + '</b>' + emp(p) + '</div></div>' +
-      '<div class="riv' + (S.rondas === 4 ? ' r4' : '') + '">' + riv + '</div><div class="ft">' +
+      '<div class="riv' + (S.rondas === 4 ? ' r4' : '') + (S.revelado ? '' : ' oc') + '">' + riv + '</div><div class="ft">' +
       (yo ? '<button class="btn" data-act="olvidar">' + ic('x') + 'Dejar de seguir</button>' : '<button class="btn" data-act="soy" data-id="' + p.id + '">' + ic('estrella') + 'Esta es mi pareja</button>') +
       (org ? '<button class="btn" data-act="editar" data-id="' + p.id + '">' + ic('lapiz') + 'Editar</button>' : '') +
       '</div></article>';
@@ -972,7 +1024,12 @@ function salir() { pin = ''; org = false; rol = 'org'; localStorage.removeItem('
    administrador, salvo que este celular ya haya entrado con él. */
 function hojaAdmin(tipo) {
   var tit, txt, op;
-  if (tipo === 'rondas') {
+  if (tipo === 'revelar') {
+    op = { type: 'revelar', on: !S.revelado };
+    tit = S.revelado ? 'Volver a ocultar los enfrentamientos' : 'Generar enfrentamientos';
+    txt = S.revelado ? 'Todos volverán a ver las mesas con blur y la cuenta regresiva.'
+      : 'Todos verán al instante quién juega contra quién, en qué mesa y en cada ronda. Hazlo cuando empiece el campeonato.';
+  } else if (tipo === 'rondas') {
     var r4 = S.rondas === 4;
     op = { type: 'rondas', n: r4 ? 3 : 4 };
     tit = r4 ? 'Quitar la Ronda 4' : 'Agregar la Ronda 4';
@@ -1001,7 +1058,8 @@ async function guardarAdmin(btn) {
   try {
     await enviar(op, adm);
     ui.etapa = null; cerrar();
-    toast(op.type === 'rondas' ? (op.n === 4 ? 'Ronda 4 agregada' : 'Ronda 4 quitada') : (op.f === 'cuartos' ? 'Ahora clasifican 8 a cuartos de final' : 'De vuelta a semifinales'));
+    if (op.type === 'revelar') { ui.v = 'partidas'; pintar(); }
+    toast(op.type === 'revelar' ? (op.on ? '¡Enfrentamientos generados!' : 'Enfrentamientos ocultos otra vez') : op.type === 'rondas' ? (op.n === 4 ? 'Ronda 4 agregada' : 'Ronda 4 quitada') : (op.f === 'cuartos' ? 'Ahora clasifican 8 a cuartos de final' : 'De vuelta a semifinales'));
   } catch (e) {
     cargandoBtn(btn, false); err(e.message || 'No se pudo cambiar.');
     var i = $('#admIn'); if (i) { i.value = ''; i.focus(); }

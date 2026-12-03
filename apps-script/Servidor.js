@@ -59,7 +59,7 @@ function doGet(e) {
   var txt = leerTexto_();
   var s = JSON.parse(txt);
   if (rev === s.rev) return json_({ ok: true, same: true, rev: s.rev, ahora: Date.now() });
-  return json_({ ok: true, state: s, ahora: Date.now() });
+  return json_({ ok: true, state: publico_(s), ahora: Date.now() });
 }
 
 function doPost(e) {
@@ -75,7 +75,7 @@ function doPost(e) {
   if (body.action === 'login') return json_({ ok: true, rol: rol });
 
   if (body.action === 'op') {
-    if (body.op && (body.op.type === 'formato' || body.op.type === 'rondas') && rol !== 'admin')
+    if (body.op && (body.op.type === 'formato' || body.op.type === 'rondas' || body.op.type === 'revelar') && rol !== 'admin')
       return json_({ ok: false, error: 'Este cambio necesita el PIN de administrador.', code: 'admin' });
     var lock = LockService.getScriptLock();
     if (!lock.tryLock(10000)) return json_({ ok: false, error: 'El servidor está ocupado. Intenta otra vez.' });
@@ -87,7 +87,7 @@ function doPost(e) {
       libro_().getSheetByName('Estado').getRange('A1').setValue(txt);
       CacheService.getScriptCache().put(CACHE_KEY, txt, 21600);
       libro_().getSheetByName('Bitacora').appendRow([new Date(ahora), body.op.type, JSON.stringify(body.op)]);
-      return json_({ ok: true, state: s, ahora: ahora });
+      return json_({ ok: true, state: publico_(s), ahora: ahora });
     } catch (x) {
       return json_({ ok: false, error: String(x.message || x) });
     } finally {
@@ -120,6 +120,17 @@ function rolDe_(pin) {
   if (/^\d{4}$/.test(adm) && p === adm) return 'admin';
   if (/^\d{4}$/.test(org) && p === org) return 'org';
   return null;
+}
+
+/* Mientras los enfrentamientos no se generen, nadie recibe quién juega contra quién
+   (ni mirando la red): se mandan mesas vacías con la misma forma. */
+function publico_(s) {
+  if (s.revelado) return s;
+  var c = JSON.parse(JSON.stringify(s));
+  Object.keys(c.fixture).forEach(function (r) {
+    c.fixture[r] = c.fixture[r].map(function () { return [0, 0]; });
+  });
+  return c;
 }
 
 function libro_() {

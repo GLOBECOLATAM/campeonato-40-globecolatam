@@ -14,6 +14,9 @@ var TORNEO = {
     { k: 'SF', n: 'Semifinales', corto: 'Semis' },
     { k: 'FN', n: 'Finales', corto: 'Finales' }
   ],
+  // Cuenta regresiva hasta el inicio: viernes 4 de diciembre de 2026, 13:00 (hora de Ecuador).
+  inicioEvento: Date.parse('2026-12-04T13:00:00-05:00'),
+  inicioTexto: 'viernes 4 de diciembre · 13:00',
   // Ronda 4 opcional (la activa el administrador). Nadie repite rival de las rondas 1 a 3.
   fixtureR4: [[1, 10], [2, 8], [3, 11], [4, 13], [5, 9], [6, 12], [7, 14]],
   empresas: ['GTM', 'PRAVIA', 'FLUIDMAQ', 'GTM / PRAVIA', 'Por confirmar']
@@ -49,6 +52,7 @@ function estadoInicial() {
     },
     horas: { R1: '', R2: '', R3: '', R4: '', QF: '', SF: '', FN: '' },
     inicio: { R1: 0, R2: 0, R3: 0, R4: 0, QF: 0, SF: 0, FN: 0 },
+    revelado: false,  // los enfrentamientos se ven solo cuando el administrador los genera
     rondas: 3,        // 3 o 4 rondas clasificatorias; solo lo cambia el PIN de administrador
     res: {},
     ties: {},
@@ -84,6 +88,7 @@ function applyOp(s, op, ahora) {
         throw new Error('Los puntos van de 0 a 40.');
       if (a === 40 && b === 40) throw new Error('Las dos parejas no pueden llegar a 40: la partida termina cuando una llega.');
       var w = null;
+      if (/^R/.test(op.id) && !s.revelado) throw new Error('Primero genera los enfrentamientos.');
       if (/^R4/.test(op.id) && s.rondas !== 4) throw new Error('Este campeonato no tiene Ronda 4.');
       if (/^QF/.test(op.id) && formatoDe(s) !== 'cuartos') throw new Error('Este campeonato no tiene cuartos de final.');
       if (/^(QF|SF|FN)/.test(op.id) && a === b) {
@@ -158,6 +163,13 @@ function applyOp(s, op, ahora) {
       if (hayResultadosEliminatoria(s)) throw new Error('Ya hay resultados de eliminatorias. Bórralos antes de cambiar el formato.');
       s.formato = op.f;
       s.semis = null; // las llaves armadas eran del otro formato
+      break;
+    }
+    case 'revelar': {
+      // El servidor exige el PIN de administrador para esta operación.
+      if (op.on) { s.revelado = true; break; }
+      if (Object.keys(s.res).length) throw new Error('Ya hay resultados: no se pueden volver a ocultar los enfrentamientos.');
+      s.revelado = false;
       break;
     }
     case 'rondas': {
