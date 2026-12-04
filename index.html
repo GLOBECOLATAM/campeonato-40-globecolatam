@@ -304,6 +304,27 @@ button.tiebtn:hover{filter:brightness(1.15)}
 /* ---------- Reglas ---------- */
 .reglas{display:grid;gap:10px;grid-template-columns:1fr}
 @media(min-width:820px){.reglas{grid-template-columns:1fr 1fr}}
+.oblig{margin-bottom:12px;padding:18px;border-radius:var(--r-lg);border:1px solid rgba(224,168,61,.45);background:linear-gradient(180deg,rgba(224,168,61,.12),rgba(224,168,61,.04))}
+.oblig h3{font-family:'Bebas Neue',sans-serif;font-weight:400;font-size:28px;line-height:1;color:var(--amber-tx);display:flex;align-items:center;gap:8px}
+.oblig h3 svg{width:22px;height:22px}
+.oblig p{margin-top:8px;font-size:14px;line-height:1.5;color:var(--ink)}
+.oblig .btn{margin-top:12px}
+.oblig.ok{border-color:rgba(29,158,117,.45);background:linear-gradient(180deg,rgba(29,158,117,.12),rgba(29,158,117,.04))}
+.oblig.ok h3{color:var(--teal-tx)}
+h3.sec{font-family:'Bebas Neue',sans-serif;font-weight:400;font-size:30px;line-height:1;margin:22px 2px 10px}
+.pts{width:100%;border-collapse:collapse;font-size:13.5px}
+.regla{min-width:0}
+.pts{table-layout:fixed}
+.pts td{padding:8px 0;border-bottom:1px solid var(--line);color:var(--ink);font-weight:600;vertical-align:top;text-align:left;white-space:normal}
+.pts small{font-weight:400;color:var(--muted)}
+.pts tr:last-child td{border-bottom:0}
+.pts td:last-child{width:96px;text-align:right;font-family:'Bebas Neue',sans-serif;font-weight:400;font-size:22px;line-height:1;color:var(--teal-tx);padding-left:12px}
+.pts td.tx{font-family:'Inter',sans-serif;font-size:12.5px;font-weight:700;line-height:1.3}
+.pts small{display:block;font-size:12px;margin-top:2px}
+.aviso.regl{background:rgba(224,168,61,.12);border:1px solid rgba(224,168,61,.45);align-items:center}
+.aviso.regl svg{color:var(--amber-tx)}
+.aviso.regl .tx{flex:1}
+.aviso.regl button{font-weight:600;color:var(--ink);padding:8px 14px;border-radius:10px;border:1px solid var(--line);background:var(--surface);min-height:40px;font-size:13px}
 .regla{border-radius:var(--r-md);background:var(--surface);border:1px solid var(--line);padding:16px}
 .regla h3{font-size:15px;font-weight:700;margin-bottom:8px;display:flex;align-items:center;gap:8px}
 .regla h3 svg{color:var(--teal-tx)}
@@ -648,6 +669,7 @@ function cabecera() {
 
 function avisos() {
   var h = '';
+  if (!acepto && ui.v !== 'reglas') h += '<div class="aviso regl">' + ic('alerta') + '<div class="tx"><b>Lectura obligatoria.</b> Lee el reglamento antes de jugar: quien no lo haya leído será descalificado.</div><button data-act="leerReglas">Leer</button></div>';
   if (miPareja && P(miPareja)) h += miProxima();
   if (LOCAL) h += '<div class="aviso info">' + ic('alerta') + '<div><b>Modo prueba.</b> Todavía no hay servidor conectado: lo que se anote se guarda solo en este dispositivo. PIN de prueba: <b>' + CONFIG.PIN_PRUEBA + '</b>.</div></div>';
   else if (sinRed) h += '<div class="aviso warn">' + ic('alerta') + '<div><b>Sin conexión.</b> Mostramos lo último que se cargó. Se actualiza solo cuando vuelva la señal.</div></div>';
@@ -956,8 +978,41 @@ function vParejas() {
 }
 
 /* ---------- Vista: Reglas ---------- */
+var acepto = localStorage.getItem('jea-acepto') === '1';
+
+/* Aviso de lectura obligatoria del reglamento (se guarda en este celular). */
+function obligHtml() {
+  if (acepto) return '<div class="oblig ok"><h3>' + ic('check') + 'Reglamento aceptado</h3><p>Confirmaste en este celular que leíste y aceptas el reglamento. Gracias por jugar limpio.</p></div>';
+  return '<div class="oblig"><h3>' + ic('alerta') + 'Lectura obligatoria</h3><p>Todos los participantes deben leer este reglamento. <b>Quien no lo haya leído no podrá continuar en el campeonato y será descalificado.</b> Debe prevalecer el respeto, la honestidad, el compañerismo y el juego limpio.</p>' +
+    '<button class="btn pri" data-act="acepto">' + ic('check') + 'Leí y acepto el reglamento</button></div>';
+}
+
 function vReglas() {
   var h = '<h2 class="vt">Reglas del campeonato</h2><p class="vs">Campeonato Interempresarial de 40 de GLOBECO LATAM, entre colaboradores de GTM, PRAVIA y FLUIDMAQ.</p>';
+  h += obligHtml();
+  h += '<h3 class="sec">Reglamento de juego</h3><div class="reglas">' +
+    '<div class="regla"><h3>' + ic('estrella') + 'Puntuación</h3><table class="pts"><tbody>' +
+      '<tr><td>Caída<small>Recoger la carta que acaba de lanzar el adversario con otra del mismo valor.</small></td><td>2</td></tr>' +
+      '<tr><td>Limpia<small>Recoger todas las cartas de la mesa.</small></td><td>2</td></tr>' +
+      '<tr><td>Caída y limpia<small>Hacer caída y dejar la mesa vacía.</small></td><td>2</td></tr>' +
+      '<tr><td>Ronda<small>Recibir tres cartas del mismo valor. Se anuncia antes de jugar la primera carta.</small></td><td>2</td></tr>' +
+      '<tr><td>Caída a la ronda<small>Se anuncia y se verifica antes del siguiente reparto.</small></td><td>10</td></tr>' +
+      '<tr><td>Doble ronda<small>Recibir cuatro cartas del mismo valor.</small></td><td class="tx">Gana la partida</td></tr>' +
+      '<tr><td>Mal reparto<small>Entregar una cantidad incorrecta de cartas.</small></td><td class="tx">2 a la pareja contraria</td></tr>' +
+    '</tbody></table></div>' +
+    '<div class="regla"><h3>' + ic('alerta') + '38 no juega</h3><p>Cuando una pareja llega <b>exactamente a 38 puntos</b>, solo puede ganar con una <b>caída</b>.</p></div>' +
+    '<div class="regla"><h3>' + ic('tabla') + 'El cartón</h3><p>Las cartas recogidas se cuentan del 1 al 19 sin sumar puntos. <b>Desde la carta 20</b> se cuentan 6, 7, 8, 9, 10… y ese número es lo que se suma.</p></div>' +
+    '<div class="regla"><h3>' + ic('dados') + 'Reparto</h3><p>Quien reparte baraja; el jugador de su <b>izquierda corta</b> y el reparto empieza por el jugador de su <b>derecha</b>.</p></div>' +
+    '<div class="regla"><h3>' + ic('x') + 'Prohibido</h3><ul>' +
+      '<li>Mostrar las cartas al compañero o hacer señas o gestos para comunicarlas.</li>' +
+      '<li>Recibir ayuda de personas que no juegan en la mesa.</li>' +
+      '<li>Jugar fuera de turno: <b>se cobran 2 puntos</b>.</li>' +
+      '<li>Recoger cartas que no corresponden a la jugada: <b>se cobran 2 puntos</b>.</li>' +
+      '<li>Alterar el marcador o las cartas recogidas: <b>se cobran 2 puntos</b>.</li>' +
+    '</ul></div>' +
+    '<div class="regla"><h3>' + ic('pers') + 'Dudas y desacuerdos</h3><p>Los casos puntuales los resuelven las dos parejas de la mesa según este reglamento. <b>Si no llegan a un acuerdo, la organización del campeonato interviene y toma la decisión.</b> Al terminar cada partida, avisen a un organizador para registrar el resultado.</p></div>' +
+    '</div>';
+  h += '<h3 class="sec">Formato del campeonato</h3>';
   h += '<div class="cifras"><div><b>14</b><small>parejas</small></div><div><b>7</b><small>mesas a la vez</small></div><div><b>' + totalPartidas(S) + '</b><small>partidas oficiales</small></div><div><b>' + 40 * rondasDe(S).length + '</b><small>puntos máximos</small></div></div>';
   h += '<div class="reglas">' +
     '<div class="regla"><h3>' + ic('mesas') + 'Formato</h3><ul><li><b>' + rondasDe(S).length + ' rondas clasificatorias</b> de 7 partidas. Todas las parejas juegan las ' + rondasDe(S).length + ', sin eliminación.</li><li>Luego ' + (formatoDe(S) === 'cuartos' ? '<b>4 cuartos de final</b>, <b>2 semifinales</b>' : '<b>2 semifinales</b>') + ', la <b>gran final</b> y la partida por el <b>tercer lugar</b>.</li><li>Ninguna pareja repite rival en las rondas clasificatorias.</li></ul></div>' +
@@ -1238,6 +1293,8 @@ document.addEventListener('click', async function (ev) {
     }
     else if (a === 'semisDel') { if (confirm(formatoDe(S) === 'cuartos' ? '¿Deshacer los cuartos de final?' : '¿Deshacer las semifinales?')) await enviar({ type: 'semis', seeds: null }); }
     else if (a === 'adm') hojaAdmin(t.dataset.tipo);
+    else if (a === 'acepto') { acepto = true; localStorage.setItem('jea-acepto', '1'); pintar(); toast('Gracias. Reglamento aceptado'); }
+    else if (a === 'leerReglas') { ui.v = 'reglas'; pintar(); window.scrollTo(0, 0); }
     else if (a === 'copiar') { await navigator.clipboard.writeText(urlPublica()); toast('Enlace copiado'); }
     else if (a === 'compartir') { navigator.share({ title: 'Campeonato de 40 · GLOBECO LATAM', url: urlPublica() }).catch(function () {}); }
   } catch (e) {

@@ -280,7 +280,7 @@ function clasificatoriasJugadas(s) {
 
 /* Tabla general con desempates:
    puntos acumulados → partidas ganadas → diferencia → enfrentamiento directo
-   (solo entre dos parejas que jugaron entre sí) → desempate del juez. */
+   (solo entre dos parejas que jugaron entre sí) → desempate que decide la organización. */
 function tabla(s) {
   var filas = {};
   s.parejas.forEach(function (p) {
