@@ -67,6 +67,9 @@ function doPost(e) {
   var body;
   try { body = JSON.parse(e.postData.contents); } catch (x) { return json_({ ok: false, error: 'Solicitud inválida.' }); }
 
+  // Aceptación del reglamento: cualquiera puede registrarla, sin PIN.
+  if (body.action === 'aceptar') return aplicar_({ type: 'acepta', pareja: Number(body.pareja), jugador: Number(body.jugador) });
+
   var rol = rolDe_(body.pin);
   if (!rol) {
     Utilities.sleep(1500); // frena a quien intente adivinar el PIN
@@ -77,22 +80,7 @@ function doPost(e) {
   if (body.action === 'op') {
     if (body.op && (body.op.type === 'formato' || body.op.type === 'rondas' || body.op.type === 'revelar') && rol !== 'admin')
       return json_({ ok: false, error: 'Este cambio necesita el PIN de administrador.', code: 'admin' });
-    var lock = LockService.getScriptLock();
-    if (!lock.tryLock(10000)) return json_({ ok: false, error: 'El servidor está ocupado. Intenta otra vez.' });
-    try {
-      var s = JSON.parse(leerTexto_());
-      var ahora = Date.now();
-      applyOp(s, body.op, ahora);
-      var txt = JSON.stringify(s);
-      libro_().getSheetByName('Estado').getRange('A1').setValue(txt);
-      CacheService.getScriptCache().put(CACHE_KEY, txt, 21600);
-      libro_().getSheetByName('Bitacora').appendRow([new Date(ahora), body.op.type, JSON.stringify(body.op)]);
-      return json_({ ok: true, state: publico_(s), ahora: ahora });
-    } catch (x) {
-      return json_({ ok: false, error: String(x.message || x) });
-    } finally {
-      lock.releaseLock();
-    }
+    return aplicar_(body.op);
   }
   return json_({ ok: false, error: 'Acción desconocida.' });
 }
@@ -120,6 +108,35 @@ function rolDe_(pin) {
   if (/^\d{4}$/.test(adm) && p === adm) return 'admin';
   if (/^\d{4}$/.test(org) && p === org) return 'org';
   return null;
+}
+
+/* Aplica una operación con candado, la guarda y la anota en la Bitácora.
+   Las aceptaciones del reglamento quedan además en la hoja "Aceptaciones". */
+function aplicar_(op) {
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(10000)) return json_({ ok: false, error: 'El servidor está ocupado. Intenta otra vez.' });
+  try {
+    var s = JSON.parse(leerTexto_());
+    var ahora = Date.now();
+    var ya = op && op.type === 'acepta' && s.aceptan && s.aceptan[op.pareja + '-' + op.jugador];
+    applyOp(s, op, ahora);
+    var txt = JSON.stringify(s);
+    var ss = libro_();
+    ss.getSheetByName('Estado').getRange('A1').setValue(txt);
+    CacheService.getScriptCache().put(CACHE_KEY, txt, 21600);
+    ss.getSheetByName('Bitacora').appendRow([new Date(ahora), op.type, JSON.stringify(op)]);
+    if (op.type === 'acepta' && !ya) {
+      var p = s.parejas.filter(function (x) { return x.id === op.pareja; })[0];
+      var h = hoja_(ss, 'Aceptaciones');
+      if (!h.getRange('A1').getValue()) h.getRange('A1:D1').setValues([['Fecha', 'Pareja', 'Nombre', 'Empresa']]);
+      h.appendRow([new Date(ahora), op.pareja, op.jugador === 1 ? p.j1 : p.j2, p.emp]);
+    }
+    return json_({ ok: true, state: publico_(s), ahora: ahora });
+  } catch (x) {
+    return json_({ ok: false, error: String(x.message || x) });
+  } finally {
+    lock.releaseLock();
+  }
 }
 
 /* Mientras los enfrentamientos no se generen, nadie recibe quién juega contra quién

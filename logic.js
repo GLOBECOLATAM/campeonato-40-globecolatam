@@ -165,6 +165,16 @@ function applyOp(s, op, ahora) {
       s.semis = null; // las llaves armadas eran del otro formato
       break;
     }
+    case 'acepta': {
+      // Un jugador confirma que leyó el reglamento (no necesita PIN).
+      var pa = null;
+      for (var q = 0; q < s.parejas.length; q++) if (s.parejas[q].id === op.pareja) pa = s.parejas[q];
+      if (!pa || (op.jugador !== 1 && op.jugador !== 2)) throw new Error('Elige tu nombre de la lista.');
+      if (!s.aceptan) s.aceptan = {};
+      var kk = op.pareja + '-' + op.jugador;
+      if (!s.aceptan[kk]) s.aceptan[kk] = ahora;
+      break;
+    }
     case 'revelar': {
       // El servidor exige el PIN de administrador para esta operación.
       if (op.on) { s.revelado = true; break; }

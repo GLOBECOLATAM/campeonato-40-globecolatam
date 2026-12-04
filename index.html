@@ -983,13 +983,37 @@ function vParejas() {
 }
 
 /* ---------- Vista: Reglas ---------- */
-var acepto = localStorage.getItem('jea-acepto') === '1';
+var acepto = localStorage.getItem('jea-acepto2') || ''; // "pareja-jugador" de quien aceptó en este celular
 
-/* Aviso de lectura obligatoria del reglamento (se guarda en este celular). */
+function nombreJugador(k) {
+  var x = String(k).split('-'), p = P(Number(x[0]));
+  return p ? (x[1] === '1' ? p.j1 : p.j2) : '';
+}
+
+/* Aviso de lectura obligatoria: cada jugador elige su nombre y la aceptación
+   queda registrada en el servidor (y en la hoja "Aceptaciones"). */
 function obligHtml() {
-  if (acepto) return '<div class="oblig ok"><h3>' + ic('check') + 'Reglamento aceptado</h3><p>Confirmaste en este celular que leíste y aceptas el reglamento. Gracias por jugar limpio.</p></div>';
-  return '<div class="oblig"><h3>' + ic('alerta') + 'Lectura obligatoria</h3><p>Todos los participantes deben leer este reglamento. <b>Quien no lo haya leído no podrá continuar en el campeonato y será descalificado.</b> Debe prevalecer el respeto, la honestidad, el compañerismo y el juego limpio.</p>' +
+  if (acepto) return '<div class="oblig ok"><h3>' + ic('check') + 'Reglamento aceptado</h3><p><b>' + esc(nombreJugador(acepto)) + '</b> confirmó que leyó y acepta el reglamento. Gracias por jugar limpio.</p>' +
+    '<button class="btn" data-act="aceptoOtro">' + ic('pers') + 'Aceptar con otro nombre</button></div>';
+  var opts = '<option value="">Elige tu nombre…</option>' + S.parejas.map(function (p) {
+    return '<optgroup label="Pareja ' + num(p.id) + ' · ' + esc(p.emp) + '">' +
+      [1, 2].map(function (j) { var k = p.id + '-' + j; return '<option value="' + k + '"' + (S.aceptan && S.aceptan[k] ? ' disabled' : '') + (ui.acNom === k ? ' selected' : '') + '>' + esc(j === 1 ? p.j1 : p.j2) + (S.aceptan && S.aceptan[k] ? ' · ya aceptó' : '') + '</option>'; }).join('') + '</optgroup>';
+  }).join('');
+  return '<div class="oblig"><h3>' + ic('alerta') + 'Lectura obligatoria</h3><p>Todos los participantes deben leer este reglamento y aceptarlo con su nombre. <b>Quien no lo haya aceptado no podrá continuar en el campeonato y será descalificado.</b> Debe prevalecer el respeto, la honestidad, el compañerismo y el juego limpio.</p>' +
+    '<div class="campo" style="margin-top:12px"><label for="acNom">Tu nombre</label><select id="acNom">' + opts + '</select></div>' +
+    '<div class="err" role="alert"></div>' +
     '<button class="btn pri" data-act="acepto">' + ic('check') + 'Leí y acepto el reglamento</button></div>';
+}
+
+/* Para el organizador: quién aceptó y quién falta. */
+function listaAceptaciones() {
+  var ac = S.aceptan || {}, n = Object.keys(ac).length, tot = S.parejas.length * 2;
+  var filas = S.parejas.map(function (p) {
+    function j(i, nom) { var t = ac[p.id + '-' + i]; return '<span style="color:' + (t ? 'var(--teal-tx)' : 'var(--amber-tx)') + '">' + (t ? '✓ ' : '✗ ') + esc(nom) + '</span>'; }
+    return '<li class="' + (ac[p.id + '-1'] && ac[p.id + '-2'] ? 'ok' : 'no') + '">' + ic(ac[p.id + '-1'] && ac[p.id + '-2'] ? 'check' : 'alerta') + '<span><b style="color:var(--ink)">' + num(p.id) + '</b> · ' + j(1, p.j1) + ' · ' + j(2, p.j2) + '</span></li>';
+  }).join('');
+  return '<div class="bloqueo"><h4>Aceptaciones del reglamento · ' + n + ' de ' + tot + '</h4><ul>' + filas + '</ul>' +
+    '<p style="font-size:12.5px;color:var(--muted)">✗ = todavía no acepta. El detalle con fecha y hora está en la hoja de Google, pestaña Aceptaciones.</p></div>';
 }
 
 function vReglas() {
@@ -1006,7 +1030,8 @@ function vReglas() {
       '<tr><td>Mal reparto<small>Entregar una cantidad incorrecta de cartas.</small></td><td class="tx">2 a la pareja contraria</td></tr>' +
     '</tbody></table></div>' +
     '<div class="regla"><h3>' + ic('alerta') + '38 no juega</h3><p>Cuando una pareja llega <b>exactamente a 38 puntos</b>, solo puede ganar con una <b>caída</b>.</p></div>' +
-    '<div class="regla"><h3>' + ic('tabla') + 'El cartón</h3><p>Las cartas recogidas se cuentan del 1 al 19 sin sumar puntos. <b>Desde la carta 20</b> se cuentan 6, 7, 8, 9, 10… y ese número es lo que se suma.</p></div>' +
+    '<div class="regla"><h3>' + ic('tabla') + 'El cartón</h3><p>Las cartas recogidas se cuentan del 1 al 19 sin sumar puntos. <b>Desde la carta 20</b> se cuentan 6, 7, 8, 9, 10… y ese número es lo que se suma.</p><p style="margin-top:8px"><b>Al llegar a 30 puntos, el cartón ya no suma.</b> Desde ahí solo cuentan las jugadas.</p></div>' +
+    '<div class="regla"><h3>' + ic('estrella') + 'La ronda</h3><p>Los <b>2 puntos de ronda</b> sí se pueden pedir antes de llegar a 30 puntos. <b>Con 38 puntos, la ronda no sirve para ganar la partida</b>: desde 38 solo se gana con caída.</p></div>' +
     '<div class="regla"><h3>' + ic('dados') + 'Reparto</h3><p>Quien reparte baraja; el jugador de su <b>izquierda corta</b> y el reparto empieza por el jugador de su <b>derecha</b>.</p></div>' +
     '<div class="regla"><h3>' + ic('x') + 'Prohibido</h3><ul>' +
       '<li>Mostrar las cartas al compañero o hacer señas o gestos para comunicarlas.</li>' +
@@ -1017,20 +1042,8 @@ function vReglas() {
     '</ul></div>' +
     '<div class="regla"><h3>' + ic('pers') + 'Dudas y desacuerdos</h3><p>Los casos puntuales los resuelven las dos parejas de la mesa según este reglamento. <b>Si no llegan a un acuerdo, la organización del campeonato interviene y toma la decisión.</b> Al terminar cada partida, avisen a un organizador para registrar el resultado.</p></div>' +
     '</div>';
-  h += '<h3 class="sec">Formato del campeonato</h3>';
-  h += '<div class="cifras"><div><b>14</b><small>parejas</small></div><div><b>7</b><small>mesas a la vez</small></div><div><b>' + totalPartidas(S) + '</b><small>partidas oficiales</small></div><div><b>' + 40 * rondasDe(S).length + '</b><small>puntos máximos</small></div></div>';
-  h += '<div class="reglas">' +
-    '<div class="regla"><h3>' + ic('mesas') + 'Formato</h3><ul><li><b>' + rondasDe(S).length + ' rondas clasificatorias</b> de 7 partidas. Todas las parejas juegan las ' + rondasDe(S).length + ', sin eliminación.</li><li>Luego ' + (formatoDe(S) === 'cuartos' ? '<b>4 cuartos de final</b>, <b>2 semifinales</b>' : '<b>2 semifinales</b>') + ', la <b>gran final</b> y la partida por el <b>tercer lugar</b>.</li><li>Ninguna pareja repite rival en las rondas clasificatorias.</li></ul></div>' +
-    '<div class="regla"><h3>' + ic('reloj') + 'Cada partida</h3><ul><li>Dura <b>máximo 25 minutos</b> o termina cuando una pareja llega a <b>40 puntos</b>.</li><li>El marcador máximo por partida es 40.</li><li>En las rondas clasificatorias <b>sí se permite empate</b>: si termina 32 a 32, cada pareja suma 32.</li></ul></div>' +
-    '<div class="regla"><h3>' + ic('tabla') + 'Puntos acumulados</h3><p>Se suman <b>todos los puntos</b> de las ' + rondasDe(S).length + ' rondas, ganes, pierdas o empates. Ejemplo: ' + (S.rondas === 4 ? '40 + 32 + 38 + 25 = <b>135 puntos</b>' : '40 + 32 + 38 = <b>110 puntos</b>') + '. ' + (formatoDe(S) === 'cuartos' ? 'Las 8 parejas con más puntos pasan a cuartos de final.' : 'Las 4 parejas con más puntos pasan a semifinales.') + '</p></div>' +
-    '<div class="regla"><h3>' + ic('alerta') + 'Si hay empate en la tabla</h3><ol><li>Más partidas ganadas.</li><li>Mayor diferencia entre puntos a favor y en contra.</li><li>Enfrentamiento directo, si las dos parejas jugaron entre sí.</li><li>Partida corta a 10 puntos o, si no hay tiempo, sorteo autorizado por el organizador.</li></ol><p style="margin-top:8px">Las eliminatorias no se generan mientras haya un empate sin resolver que afecte a los ' + clasificanDe(S) + ' primeros.</p></div>' +
-    '<div class="regla"><h3>' + ic('llave') + 'Eliminatorias y finales</h3><ul>' + (formatoDe(S) === 'cuartos'
-      ? '<li>Cuartos: <b>1.º contra 8.º</b>, <b>4.º contra 5.º</b>, <b>2.º contra 7.º</b> y <b>3.º contra 6.º</b>.</li><li>Semifinal 1: ganadores de Cuartos 1 y 2. Semifinal 2: ganadores de Cuartos 3 y 4.</li>'
-      : '<li>Semifinal 1: <b>1.º contra 4.º</b>. Semifinal 2: <b>2.º contra 3.º</b>.</li>') + '<li>Ganadores a la gran final; perdedores al tercer lugar.</li><li><b>No hay empates:</b> se juegan manos adicionales hasta tener ganador. El marcador original se respeta.</li></ul></div>' +
-    '<div class="regla"><h3>' + ic('candado') + 'Resultados oficiales</h3><p>Solo los organizadores, con su PIN, pueden anotar resultados. Esta página se actualiza sola cada pocos segundos en todos los celulares.</p></div>' +
-    '</div>';
   if (org) {
-    h += tarjetaAdmin();
+    h += listaAceptaciones();
     h += '<div class="bloqueo"><h4>Datos del evento</h4><ul><li class="ok">' + ic('reloj') + (S.evento.fecha || 'Sin fecha') + ' · ' + (S.evento.lugar || 'Sin lugar') + '</li></ul><button class="btn" data-act="evento">' + ic('lapiz') + 'Editar fecha y lugar</button></div>';
   }
   return h;
@@ -1298,7 +1311,25 @@ document.addEventListener('click', async function (ev) {
     }
     else if (a === 'semisDel') { if (confirm(formatoDe(S) === 'cuartos' ? '¿Deshacer los cuartos de final?' : '¿Deshacer las semifinales?')) await enviar({ type: 'semis', seeds: null }); }
     else if (a === 'adm') hojaAdmin(t.dataset.tipo);
-    else if (a === 'acepto') { acepto = true; localStorage.setItem('jea-acepto', '1'); pintar(); toast('Gracias. Reglamento aceptado'); }
+    else if (a === 'acepto') {
+      var k = $('#acNom').value;
+      if (!k) { var e0 = t.closest('.oblig').querySelector('.err'); e0.textContent = 'Elige tu nombre de la lista.'; e0.classList.add('on'); return; }
+      var x = k.split('-'), op = { type: 'acepta', pareja: Number(x[0]), jugador: Number(x[1]) };
+      cargandoBtn(t, true, 'Registrando…');
+      try {
+        if (LOCAL) { var c = JSON.parse(JSON.stringify(S)); applyOp(c, op, Date.now()); S = c; guardarLocal(); }
+        else {
+          var j = await post({ action: 'aceptar', pareja: op.pareja, jugador: op.jugador });
+          if (!j.ok) throw new Error(j.error);
+          S = j.state; guardarLocal();
+        }
+        acepto = k; localStorage.setItem('jea-acepto2', k); pintar(); toast('Gracias, ' + nombreJugador(k) + '. Aceptación registrada');
+      } catch (e1) {
+        cargandoBtn(t, false);
+        var e2 = t.closest('.oblig').querySelector('.err'); e2.textContent = 'No se pudo registrar. Revisa la conexión e intenta otra vez.'; e2.classList.add('on');
+      }
+    }
+    else if (a === 'aceptoOtro') { acepto = ''; localStorage.removeItem('jea-acepto2'); pintar(); }
     else if (a === 'leerReglas') { ui.v = 'reglas'; pintar(); window.scrollTo(0, 0); }
     else if (a === 'copiar') { await navigator.clipboard.writeText(urlPublica()); toast('Enlace copiado'); }
     else if (a === 'compartir') { navigator.share({ title: 'Campeonato de 40 · GLOBECO LATAM', url: urlPublica() }).catch(function () {}); }
@@ -1332,6 +1363,8 @@ document.addEventListener('input', function (ev) {
     if (ev.target.value.length === 4) entrar(ev.target.value, $('#fPin [type=submit]'));
   }
 });
+// recuerda el nombre elegido aunque la página se actualice sola mientras tanto
+document.addEventListener('change', function (ev) { if (ev.target.id === 'acNom') ui.acNom = ev.target.value; });
 document.addEventListener('keydown', function (ev) { if (ev.key === 'Escape' && hojaAbierta) cerrar(); });
 window.addEventListener('scroll', function () { $('#top').classList.toggle('scrolled', window.scrollY > 4); }, { passive: true });
 
