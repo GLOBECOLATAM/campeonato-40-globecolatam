@@ -78,7 +78,7 @@ function doPost(e) {
   if (body.action === 'login') return json_({ ok: true, rol: rol });
 
   if (body.action === 'op') {
-    if (body.op && (body.op.type === 'formato' || body.op.type === 'rondas' || body.op.type === 'revelar') && rol !== 'admin')
+    if (body.op && (body.op.type === 'formato' || body.op.type === 'rondas' || body.op.type === 'revelar' || body.op.type === 'baja') && rol !== 'admin')
       return json_({ ok: false, error: 'Este cambio necesita el PIN de administrador.', code: 'admin' });
     return aplicar_(body.op);
   }

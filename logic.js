@@ -66,7 +66,23 @@ function formatoDe(s) { return s.formato === 'cuartos' ? 'cuartos' : 'semis'; }
 function clasificanDe(s) { return formatoDe(s) === 'cuartos' ? 8 : 4; }
 /* Rondas clasificatorias activas: R1–R3, o R1–R4 si el administrador agregó la cuarta. */
 function rondasDe(s) { return s.rondas === 4 ? ['R1', 'R2', 'R3', 'R4'] : ['R1', 'R2', 'R3']; }
-function clasificatoriasTotal(s) { return rondasDe(s).length * 7; }
+function mesasDe(s) { return s.fixture.R1.length; }
+function clasificatoriasTotal(s) { return rondasDe(s).length * mesasDe(s); }
+function imparDe(s) { return activasDe(s).length % 2 === 1; }
+function activasDe(s) { return s.parejas.filter(function (p) { return !p.baja; }); }
+
+/* Fixture de 4 rondas sin rivales repetidos para un número par de parejas
+   (método del círculo: la primera queda fija y las demás rotan). */
+function generarFixture(ids) {
+  var arr = ids.slice(), n = arr.length, out = {};
+  ['R1', 'R2', 'R3', 'R4'].forEach(function (r) {
+    var ronda = [];
+    for (var i = 0; i < n / 2; i++) ronda.push([arr[i], arr[n - 1 - i]]);
+    out[r] = ronda;
+    arr = [arr[0], arr[n - 1]].concat(arr.slice(1, n - 1));
+  });
+  return out;
+}
 function hayResultadosEliminatoria(s) {
   return Object.keys(s.res).some(function (k) { return /^(QF|SF|FN)-/.test(k); });
 }
@@ -175,9 +191,32 @@ function applyOp(s, op, ahora) {
       if (!s.aceptan[kk]) s.aceptan[kk] = ahora;
       break;
     }
+    case 'baja': {
+      // El servidor exige el PIN de administrador para esta operación.
+      if (s.revelado || Object.keys(s.res).length) throw new Error('Solo se puede antes de generar los enfrentamientos.');
+      var pb = null;
+      for (var z = 0; z < s.parejas.length; z++) if (s.parejas[z].id === op.id) pb = s.parejas[z];
+      if (!pb) throw new Error('Pareja desconocida.');
+      pb.baja = !!op.on;
+      var act = activasDe(s).map(function (p) { return p.id; });
+      if (act.length < 4) { pb.baja = false; throw new Error('Se necesitan al menos 4 parejas.'); }
+      // Con número impar no se arma fixture (una pareja descansaría): se espera otro cambio
+      // y no se pueden generar los enfrentamientos hasta que el número sea par.
+      if (act.length % 2 === 0) {
+        s.fixture = act.length === 14 ? estadoInicial().fixture : generarFixture(act);
+        if (act.length !== 14 && s.rondas !== 4) delete s.fixture.R4;
+      }
+      s.ties = {};
+      s.semis = null;
+      break;
+    }
     case 'revelar': {
       // El servidor exige el PIN de administrador para esta operación.
-      if (op.on) { s.revelado = true; break; }
+      if (op.on) {
+        var na = activasDe(s).length;
+        if (na % 2) throw new Error('Hay ' + na + ' parejas: con número impar una descansaría cada ronda. Marca otra pareja que no asiste o devuelve una.');
+        s.revelado = true; break;
+      }
       if (Object.keys(s.res).length) throw new Error('Ya hay resultados: no se pueden volver a ocultar los enfrentamientos.');
       s.revelado = false;
       break;
@@ -189,7 +228,10 @@ function applyOp(s, op, ahora) {
       if (s.semis) throw new Error('Las eliminatorias ya están generadas. Deshazlas antes de cambiar las rondas.');
       if (op.n === 3 && Object.keys(s.res).some(function (k) { return /^R4-/.test(k); }))
         throw new Error('La Ronda 4 ya tiene resultados. Bórralos antes de quitarla.');
-      if (!s.fixture.R4) s.fixture.R4 = TORNEO.fixtureR4.map(function (m) { return m.slice(); });
+      if (!s.fixture.R4) {
+        var act4 = activasDe(s).map(function (p) { return p.id; });
+        s.fixture.R4 = act4.length === 14 ? TORNEO.fixtureR4.map(function (m) { return m.slice(); }) : generarFixture(act4).R4;
+      }
       s.rondas = op.n;
       break;
     }
@@ -293,7 +335,7 @@ function clasificatoriasJugadas(s) {
    (solo entre dos parejas que jugaron entre sí) → desempate que decide la organización. */
 function tabla(s) {
   var filas = {};
-  s.parejas.forEach(function (p) {
+  activasDe(s).forEach(function (p) {
     filas[p.id] = { p: p, r: { R1: null, R2: null, R3: null, R4: null }, pj: 0, pg: 0, pe: 0, pp: 0, pf: 0, pc: 0 };
   });
   rondasDe(s).forEach(function (r) {
@@ -413,4 +455,4 @@ function podio(s) {
   };
 }
 
-if (typeof module !== 'undefined') module.exports = { TORNEO: TORNEO, estadoInicial: estadoInicial, applyOp: applyOp, tabla: tabla, partidasDe: partidasDe, estadoSemis: estadoSemis, etapaActual: etapaActual, podio: podio, ladoGanador: ladoGanador, clasificatoriasJugadas: clasificatoriasJugadas, formatoDe: formatoDe, clasificanDe: clasificanDe, etapasDe: etapasDe, totalPartidas: totalPartidas, rondasDe: rondasDe, clasificatoriasTotal: clasificatoriasTotal, todasLasPartidas: todasLasPartidas };
+if (typeof module !== 'undefined') module.exports = { TORNEO: TORNEO, estadoInicial: estadoInicial, applyOp: applyOp, tabla: tabla, partidasDe: partidasDe, estadoSemis: estadoSemis, etapaActual: etapaActual, podio: podio, ladoGanador: ladoGanador, clasificatoriasJugadas: clasificatoriasJugadas, formatoDe: formatoDe, clasificanDe: clasificanDe, etapasDe: etapasDe, totalPartidas: totalPartidas, rondasDe: rondasDe, clasificatoriasTotal: clasificatoriasTotal, mesasDe: mesasDe, imparDe: imparDe, activasDe: activasDe, generarFixture: generarFixture, todasLasPartidas: todasLasPartidas };

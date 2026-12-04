@@ -633,7 +633,7 @@ function cabecera() {
   if (/^R[1-4]$/.test(e)) {
     var ms = partidasDe(S, e), hechas = ms.filter(function (m) { return S.res[m.id]; }).length;
     titulo = nombreEtapa(e);
-    meta.push('<span><b>' + hechas + ' de 7</b> mesas terminadas</span>');
+    meta.push('<span><b>' + hechas + ' de ' + mesasDe(S) + '</b> mesas terminadas</span>');
     meta.push('<span><b>' + jugadas + ' de ' + totC + '</b> partidas clasificatorias</span>');
     if (S.horas[e]) meta.push('<span>Hora: <b>' + esc(S.horas[e]) + '</b></span>');
     etapaReloj = e;
@@ -764,6 +764,7 @@ function panelEtapa(k) {
   } else if (/^R/.test(k) && !S.revelado) {
     h += '<div class="ocultas"><div class="mesas" aria-hidden="true">' + ms.map(mesaOculta).join('') + '</div>' +
       '<div class="sello"><div>' + ic('candado') + '<b>Enfrentamientos en secreto</b><p>Se revelan al iniciar el campeonato, ' + esc(TORNEO.inicioTexto) + '.</p>' +
+      (org && imparDe(S) ? '<p style="color:var(--amber-tx)">Hay ' + activasDe(S).length + ' parejas. Con número impar no se pueden generar: en Parejas marca otra que no asiste o devuelve una.</p>' : '') +
       (org ? '<button class="btn pri" data-act="adm" data-tipo="revelar">' + ic('llave') + 'Generar enfrentamientos</button>' : '') + '</div></div></div>';
   } else {
     h += '<div class="mesas">' + ms.map(mesaHtml).join('') + '</div>';
@@ -952,7 +953,7 @@ function vParejas() {
   h += '<div class="buscar">' + ic('buscar') + '<input id="q" type="search" placeholder="Nombre o número de pareja" value="' + esc(ui.q) + '" autocomplete="off" aria-label="Buscar pareja"></div>';
   h += '<div class="chips" role="group" aria-label="Empresa" style="margin-bottom:10px">';
   ['', 'GTM', 'PRAVIA', 'FLUIDMAQ'].forEach(function (e) {
-    var n = e ? S.parejas.filter(function (p) { return p.emp === e; }).length : S.parejas.length;
+    var n = activasDe(S).filter(function (p) { return !e || p.emp === e; }).length;
     h += '<button class="chip" data-emp="' + e + '" aria-pressed="' + (ui.emp === e) + '">' + (e || 'Todas') + ' · ' + n + '</button>';
   });
   h += '</div>';
@@ -965,6 +966,11 @@ function vParejas() {
   if (!lista.length) return h + '<div class="vacio"><b>Sin resultados</b>No encontramos a nadie con “' + esc(ui.q) + '”. Revisa cómo está escrito.</div>';
   h += '<div class="plist">';
   lista.forEach(function (p) {
+    if (p.baja) {
+      h += '<article class="pc" style="opacity:.6"><div class="h"><span class="num">' + num(p.id) + '</span><div class="nms"><b>' + nombres(p) + '</b>' + emp(p) + '<span class="tag">No asiste</span></div></div>' +
+        (org ? '<div class="ft"><button class="btn" data-act="editar" data-id="' + p.id + '">' + ic('lapiz') + 'Editar</button></div>' : '') + '</article>';
+      return;
+    }
     var riv = rondasDe(S).map(function (r) {
       if (!S.revelado) return '<div><small>' + r + ' · Mesa ?</small><span>Rival por revelar</span></div>';
       var m = partidasDe(S, r).filter(function (x) { return x.a === p.id || x.b === p.id; })[0];
@@ -995,7 +1001,7 @@ function nombreJugador(k) {
 function obligHtml() {
   if (acepto) return '<div class="oblig ok"><h3>' + ic('check') + 'Reglamento aceptado</h3><p><b>' + esc(nombreJugador(acepto)) + '</b> confirmó que leyó y acepta el reglamento. Gracias por jugar limpio.</p>' +
     '<button class="btn" data-act="aceptoOtro">' + ic('pers') + 'Aceptar con otro nombre</button></div>';
-  var opts = '<option value="">Elige tu nombre…</option>' + S.parejas.map(function (p) {
+  var opts = '<option value="">Elige tu nombre…</option>' + activasDe(S).map(function (p) {
     return '<optgroup label="Pareja ' + num(p.id) + ' · ' + esc(p.emp) + '">' +
       [1, 2].map(function (j) { var k = p.id + '-' + j; return '<option value="' + k + '"' + (S.aceptan && S.aceptan[k] ? ' disabled' : '') + (ui.acNom === k ? ' selected' : '') + '>' + esc(j === 1 ? p.j1 : p.j2) + (S.aceptan && S.aceptan[k] ? ' · ya aceptó' : '') + '</option>'; }).join('') + '</optgroup>';
   }).join('');
@@ -1007,8 +1013,9 @@ function obligHtml() {
 
 /* Para el organizador: quién aceptó y quién falta. */
 function listaAceptaciones() {
-  var ac = S.aceptan || {}, n = Object.keys(ac).length, tot = S.parejas.length * 2;
-  var filas = S.parejas.map(function (p) {
+  var ac = S.aceptan || {}, act = activasDe(S), tot = act.length * 2;
+  var n = act.reduce(function (c, p) { return c + (ac[p.id + '-1'] ? 1 : 0) + (ac[p.id + '-2'] ? 1 : 0); }, 0);
+  var filas = act.map(function (p) {
     function j(i, nom) { var t = ac[p.id + '-' + i]; return '<span style="color:' + (t ? 'var(--teal-tx)' : 'var(--amber-tx)') + '">' + (t ? '✓ ' : '✗ ') + esc(nom) + '</span>'; }
     return '<li class="' + (ac[p.id + '-1'] && ac[p.id + '-2'] ? 'ok' : 'no') + '">' + ic(ac[p.id + '-1'] && ac[p.id + '-2'] ? 'check' : 'alerta') + '<span><b style="color:var(--ink)">' + num(p.id) + '</b> · ' + j(1, p.j1) + ' · ' + j(2, p.j2) + '</span></li>';
   }).join('');
@@ -1095,9 +1102,17 @@ function salir() { pin = ''; org = false; rol = 'org'; localStorage.removeItem('
 
 /* Cambios de administrador (rondas y formato): siempre piden el PIN de
    administrador, salvo que este celular ya haya entrado con él. */
-function hojaAdmin(tipo) {
+function hojaAdmin(tipo, id) {
   var tit, txt, op;
-  if (tipo === 'revelar') {
+  if (tipo === 'baja') {
+    var pb = P(id), sale = !pb.baja;
+    op = { type: 'baja', id: id, on: sale };
+    var quedan = activasDe(S).length + (sale ? -1 : 1);
+    tit = sale ? 'Pareja ' + num(id) + ' no asiste' : 'Pareja ' + num(id) + ' vuelve a participar';
+    txt = '<b>' + esc(nombresTxt(pb)) + '</b>. Quedarán <b>' + quedan + ' parejas</b>' + (quedan % 2
+      ? '. Con número impar una pareja descansaría cada ronda, así que <b>no se podrán generar los enfrentamientos</b> hasta marcar otra pareja ausente o devolver una.'
+      : ' en ' + quedan / 2 + ' mesas, y los enfrentamientos se vuelven a armar sin que nadie repita rival.');
+  } else if (tipo === 'revelar') {
     op = { type: 'revelar', on: !S.revelado };
     tit = S.revelado ? 'Volver a ocultar los enfrentamientos' : 'Generar enfrentamientos';
     txt = S.revelado ? 'Todos volverán a ver las mesas con blur y la cuenta regresiva.'
@@ -1107,7 +1122,7 @@ function hojaAdmin(tipo) {
     op = { type: 'rondas', n: r4 ? 3 : 4 };
     tit = r4 ? 'Quitar la Ronda 4' : 'Agregar la Ronda 4';
     txt = r4 ? 'La clasificación vuelve a 3 rondas (21 partidas, máximo 120 puntos).'
-      : 'Se juega una ronda más antes de las eliminatorias: 7 partidas, unos 25 minutos más. Nadie repite rival y el máximo sube a 160 puntos. Las mesas y rivales de la Ronda 4 ya quedan publicados.';
+      : 'Se juega una ronda más antes de las eliminatorias: ' + mesasDe(S) + ' partidas, unos 25 minutos más. Nadie repite rival y el máximo sube a 160 puntos. Las mesas y rivales de la Ronda 4 ya quedan publicados.';
   } else {
     var cu = formatoDe(S) === 'cuartos';
     op = { type: 'formato', f: cu ? 'semis' : 'cuartos' };
@@ -1132,7 +1147,7 @@ async function guardarAdmin(btn) {
     await enviar(op, adm);
     ui.etapa = null; cerrar();
     if (op.type === 'revelar') { ui.v = 'partidas'; pintar(); }
-    toast(op.type === 'revelar' ? (op.on ? '¡Enfrentamientos generados!' : 'Enfrentamientos ocultos otra vez') : op.type === 'rondas' ? (op.n === 4 ? 'Ronda 4 agregada' : 'Ronda 4 quitada') : (op.f === 'cuartos' ? 'Ahora clasifican 8 a cuartos de final' : 'De vuelta a semifinales'));
+    toast(op.type === 'baja' ? (op.on ? 'Pareja marcada como ausente' : 'La pareja vuelve a participar') : op.type === 'revelar' ? (op.on ? '¡Enfrentamientos generados!' : 'Enfrentamientos ocultos otra vez') : op.type === 'rondas' ? (op.n === 4 ? 'Ronda 4 agregada' : 'Ronda 4 quitada') : (op.f === 'cuartos' ? 'Ahora clasifican 8 a cuartos de final' : 'De vuelta a semifinales'));
   } catch (e) {
     cargandoBtn(btn, false); err(e.message || 'No se pudo cambiar.');
     var i = $('#admIn'); if (i) { i.value = ''; i.focus(); }
@@ -1224,7 +1239,9 @@ function hojaPareja(id) {
     '<form id="fPar"><div class="campo"><label for="pj1">Jugador 1</label><input id="pj1" maxlength="40" value="' + esc(p.j1) + '" autofocus></div>' +
     '<div class="campo"><label for="pj2">Jugador 2</label><input id="pj2" maxlength="40" value="' + esc(p.j2) + '"></div>' +
     '<div class="campo"><label for="pemp">Empresa</label><select id="pemp">' + opts.map(function (o) { return '<option' + (o === p.emp ? ' selected' : '') + '>' + esc(o) + '</option>'; }).join('') + '</select></div>' +
-    '<div class="err" role="alert"></div><div class="pie-hoja"><button class="btn pri wide" type="submit" data-id="' + id + '">Guardar pareja</button></div></form>');
+    '<div class="err" role="alert"></div><div class="pie-hoja"><button class="btn pri wide" type="submit" data-id="' + id + '">Guardar pareja</button>' +
+    (!S.revelado && !hayRes ? '<button class="btn' + (p.baja ? '' : ' bad') + '" type="button" data-act="adm" data-tipo="baja" data-id="' + id + '">' + ic(p.baja ? 'check' : 'x') + (p.baja ? 'Sí asiste: devolverla' : 'No asiste') + '</button>' : '') +
+    '</div></form>');
 }
 
 function hojaHora(k) {
@@ -1310,7 +1327,7 @@ document.addEventListener('click', async function (ev) {
       await enviar({ type: 'semis', seeds: es.top }); ui.etapa = cu2 ? 'QF' : 'SF'; toast(cu2 ? 'Cuartos de final generados' : 'Semifinales generadas');
     }
     else if (a === 'semisDel') { if (confirm(formatoDe(S) === 'cuartos' ? '¿Deshacer los cuartos de final?' : '¿Deshacer las semifinales?')) await enviar({ type: 'semis', seeds: null }); }
-    else if (a === 'adm') hojaAdmin(t.dataset.tipo);
+    else if (a === 'adm') hojaAdmin(t.dataset.tipo, Number(t.dataset.id) || 0);
     else if (a === 'acepto') {
       var k = $('#acNom').value;
       if (!k) { var e0 = t.closest('.oblig').querySelector('.err'); e0.textContent = 'Elige tu nombre de la lista.'; e0.classList.add('on'); return; }
