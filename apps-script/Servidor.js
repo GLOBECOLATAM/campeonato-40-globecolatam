@@ -53,25 +53,30 @@ function asegurar_() {
   }
 }
 
-/* Cambio único autorizado por el organizador el 4/12/2026: agregar a Fernando Hidalgo
-   y Silvia Tipan (FLUIDMAQ). Solo corre una vez y si aún no hay resultados. */
-function altaUnaVez_() {
+/* Cambio único autorizado por el organizador el 4/12/2026: vuelven María Belen y Jordana
+   (pareja 5, GTM) para tener 14 parejas y 3 rondas sin descansos. Solo si aún no hay resultados. */
+function vuelve5UnaVez_() {
   var props = PropertiesService.getScriptProperties();
-  if (props.getProperty('ALTA_FH')) return;
+  if (props.getProperty('VUELVE_5')) return;
   var lock = LockService.getScriptLock();
   if (!lock.tryLock(10000)) return;
   try {
-    if (props.getProperty('ALTA_FH')) return;
-    props.setProperty('ALTA_FH', '1');
+    if (props.getProperty('VUELVE_5')) return;
+    props.setProperty('VUELVE_5', '1');
     var s = JSON.parse(leerTexto_());
     if (Object.keys(s.res || {}).length) return;
-    if (s.parejas.some(function (p) { return /fernando hidalgo/i.test(p.j1 + ' ' + p.j2); })) return;
-    var op = { type: 'agregar', j1: 'Fernando Hidalgo', j2: 'Silvia Tipan', emp: 'FLUIDMAQ' }, ahora = Date.now();
-    applyOp(s, op, ahora);
+    var p5 = s.parejas.filter(function (p) { return p.id === 5; })[0];
+    if (!p5 || !p5.baja) return;
+    p5.emp = 'GTM';
+    var ops = [], estaba = !!s.revelado, ahora = Date.now();
+    if (estaba) ops.push({ type: 'revelar', on: false });
+    ops.push({ type: 'baja', id: 5, on: false });
+    if (estaba) ops.push({ type: 'revelar', on: true });
+    ops.forEach(function (op) { applyOp(s, op, ahora); });
     var txt = JSON.stringify(s), ss = libro_();
     ss.getSheetByName('Estado').getRange('A1').setValue(txt);
     CacheService.getScriptCache().put(CACHE_KEY, txt, 21600);
-    ss.getSheetByName('Bitacora').appendRow([new Date(ahora), op.type, JSON.stringify(op)]);
+    ops.forEach(function (op) { ss.getSheetByName('Bitacora').appendRow([new Date(ahora), op.type, JSON.stringify(op)]); });
   } catch (x) {
   } finally {
     lock.releaseLock();
@@ -80,7 +85,7 @@ function altaUnaVez_() {
 
 function doGet(e) {
   asegurar_();
-  altaUnaVez_();
+  vuelve5UnaVez_();
   var rev = Number((e && e.parameter && e.parameter.rev) || -1);
   var txt = leerTexto_();
   var s = JSON.parse(txt);

@@ -92,9 +92,10 @@ function armarFixture(s) {
   var act = activasDe(s).map(function (p) { return p.id; });
   delete s.descansa; delete s.extra;
   if (act.length % 2 === 0) {
-    s.fixture = act.length === 14 ? estadoInicial().fixture : generarFixture(act);
+    var orig = act.length === 14 && act.every(function (id, i) { return id === i + 1; });
+    s.fixture = orig ? estadoInicial().fixture : generarFixture(act);
     if (s.reposicion) { s.rondas = 3; delete s.reposicion; }
-    if (act.length !== 14 && s.rondas !== 4) delete s.fixture.R4;
+    if (!orig && s.rondas !== 4) delete s.fixture.R4;
     return;
   }
   var f = generarFixture(act.concat([0])), fx = {}, desc = {};
