@@ -492,6 +492,7 @@ function emp(p) { return p ? '<span class="emp ' + empCls(p.emp) + '">' + esc(p.
 function ahora() { return Date.now() + desfase; }
 function nombreEtapa(k) {
   var e = TORNEO.etapas.filter(function (x) { return x.k === k; })[0];
+  if (k === 'R4' && S && S.reposicion) return 'Ronda 4 · Reposición';
   return e ? e.n : k;
 }
 function toast(t) {
@@ -633,7 +634,7 @@ function cabecera() {
   if (/^R[1-4]$/.test(e)) {
     var ms = partidasDe(S, e), hechas = ms.filter(function (m) { return S.res[m.id]; }).length;
     titulo = nombreEtapa(e);
-    meta.push('<span><b>' + hechas + ' de ' + mesasDe(S) + '</b> mesas terminadas</span>');
+    meta.push('<span><b>' + hechas + ' de ' + ms.length + '</b> mesas terminadas</span>');
     meta.push('<span><b>' + jugadas + ' de ' + totC + '</b> partidas clasificatorias</span>');
     if (S.horas[e]) meta.push('<span>Hora: <b>' + esc(S.horas[e]) + '</b></span>');
     etapaReloj = e;
@@ -708,6 +709,9 @@ function tic() {
 function miProxima() {
   var p = P(miPareja), txt = '';
   if (!S.revelado) return '<div class="mia">' + ic('estrella') + '<div class="tx">' + esc(nombresTxt(p)) + ' · Tu mesa y tus rivales aparecen aquí apenas se generen los enfrentamientos.</div><button data-act="olvidar">Cambiar</button></div>';
+  var ea = etapaActual(S);
+  if (S.descansa && S.descansa[ea] === miPareja)
+    return '<div class="mia">' + ic('estrella') + '<div class="tx">' + esc(nombresTxt(p)) + ' · En la <b>' + nombreEtapa(ea) + '</b> descansan: apoyan como jueces en las otras mesas. Su tercera partida es en la Ronda 4 de reposición.</div><button data-act="olvidar">Cambiar</button></div>';
   var todas = todasLasPartidas(S).filter(function (m) { return m.a === miPareja || m.b === miPareja; });
   var prox = todas.filter(function (m) { return !S.res[m.id]; })[0];
   if (prox) {
@@ -764,12 +768,27 @@ function panelEtapa(k) {
   } else if (/^R/.test(k) && !S.revelado) {
     h += '<div class="ocultas"><div class="mesas" aria-hidden="true">' + ms.map(mesaOculta).join('') + '</div>' +
       '<div class="sello"><div>' + ic('candado') + '<b>Enfrentamientos en secreto</b><p>Se revelan al iniciar el campeonato, ' + esc(TORNEO.inicioTexto) + '.</p>' +
-      (org && imparDe(S) ? '<p style="color:var(--amber-tx)">Hay ' + activasDe(S).length + ' parejas. Con número impar no se pueden generar: en Parejas marca otra que no asiste o devuelve una.</p>' : '') +
       (org ? '<button class="btn pri" data-act="adm" data-tipo="revelar">' + ic('llave') + 'Generar enfrentamientos</button>' : '') + '</div></div></div>';
   } else {
-    h += '<div class="mesas">' + ms.map(mesaHtml).join('') + '</div>';
+    h += notaDescanso(k) + '<div class="mesas">' + ms.map(mesaHtml).join('') + '</div>';
   }
   return h + '</section>';
+}
+
+/* Con número impar: quién descansa (y hace de juez) en cada ronda. */
+function notaDescanso(k) {
+  if (!S.reposicion) return '';
+  var txt;
+  if (k === 'R4') {
+    var ex = S.extra && P(S.extra.pareja);
+    txt = '<b>Ronda de reposición.</b> Juegan solo las 3 parejas que descansaron, para completar sus 3 partidas. Las demás apoyan como jueces.' +
+      (ex ? ' En la mesa 2, ' + esc(nombresTxt(ex)) + ' juega una partida extra que <b>no le suma</b>: solo cuenta para su rival.' : '');
+  } else {
+    var d = S.descansa && P(S.descansa[k]);
+    if (!d) return '';
+    txt = '<b>Descansa: ' + num(d.id) + ' ' + esc(nombresTxt(d)) + '.</b> En esta ronda apoyan como jueces en las otras mesas y juegan su tercera partida en la Ronda 4 de reposición.';
+  }
+  return '<div class="aviso" style="margin:12px 16px 0">' + ic('estrella') + '<div>' + txt + '</div></div>';
 }
 
 function horaDe(ts) { var d = new Date(ts - desfase); return pad(d.getHours()) + ':' + pad(d.getMinutes()); }
@@ -791,7 +810,7 @@ function mesaHtml(m) {
     var c = 'lado';
     if (!p) c += ' ph';
     else if (r) c += empate ? ' empata' : (lg === key ? ' gana' : ' pierde');
-    return '<div class="' + c + '"><span class="n">' + (p ? num(id) : '--') + '</span><span class="nm"><span class="j">' + (p ? nombres(p) : esc(ph || 'Por definir')) + '</span>' + emp(p) + (id && id === miPareja ? '<span class="tag yo">Tú</span>' : '') + '</span><span class="sc">' + (r ? sc : '–') + '</span></div>';
+    return '<div class="' + c + '"><span class="n">' + (p ? num(id) : '--') + '</span><span class="nm"><span class="j">' + (p ? nombres(p) : esc(ph || 'Por definir')) + '</span>' + emp(p) + (id && id === miPareja ? '<span class="tag yo">Tú</span>' : '') + (id && noSuma(S, m, id) ? '<span class="tag">Extra · no suma</span>' : '') + '</span><span class="sc">' + (r ? sc : '–') + '</span></div>';
   }
   var listo = m.a && m.b;
   var tap = org && listo;
@@ -845,7 +864,7 @@ function vTabla() {
       '<td class="full">' + f.pf + '</td><td class="full">' + f.pc + '</td><td>' + (f.dif > 0 ? '+' : '') + f.dif + '</td></tr>';
   });
   h += '</tbody></table></div>';
-  h += '<p class="vs" style="margin-top:12px">PJ jugadas · PG ganadas · PE empatadas · PP perdidas · PF puntos a favor · PC puntos en contra · Dif diferencia · Pts puntos acumulados (máximo ' + 40 * rondasDe(S).length + ').</p>';
+  h += '<p class="vs" style="margin-top:12px">PJ jugadas · PG ganadas · PE empatadas · PP perdidas · PF puntos a favor · PC puntos en contra · Dif diferencia · Pts puntos acumulados (máximo ' + 40 * partidasPorPareja(S) + ').</p>';
   return h;
 }
 
@@ -902,8 +921,8 @@ function vLlaves() {
 function tarjetaAdmin() {
   var cu = formatoDe(S) === 'cuartos', r4 = S.rondas === 4;
   var bloqF = hayResultadosEliminatoria(S);
-  var bloqR = !!S.semis || (r4 && Object.keys(S.res).some(function (k) { return /^R4-/.test(k); }));
-  var motivoR = S.semis ? 'Las eliminatorias ya están generadas: deshazlas antes de cambiar las rondas.' : 'La Ronda 4 ya tiene resultados: bórralos antes de quitarla.';
+  var bloqR = !!S.reposicion || !!S.semis || (r4 && Object.keys(S.res).some(function (k) { return /^R4-/.test(k); }));
+  var motivoR = S.reposicion ? 'Con ' + activasDe(S).length + ' parejas (número impar) la Ronda 4 es de reposición: cada pareja juega 3 partidas.' : S.semis ? 'Las eliminatorias ya están generadas: deshazlas antes de cambiar las rondas.' : 'La Ronda 4 ya tiene resultados: bórralos antes de quitarla.';
   var hayRes = Object.keys(S.res).length > 0;
   return '<div class="bloqueo"><h4>Formato del campeonato</h4><ul>' +
     '<li class="ok">' + ic(S.revelado ? 'check' : 'candado') + '<span>Enfrentamientos: <b style="color:var(--ink)">' + (S.revelado ? 'publicados' : 'ocultos hasta el inicio') + '</b>.</span></li>' +
@@ -915,6 +934,7 @@ function tarjetaAdmin() {
     '</ul><div class="admin-acts">' +
     (S.revelado ? (hayRes ? '' : '<button class="btn" data-act="adm" data-tipo="revelar">' + ic('candado') + 'Volver a ocultar enfrentamientos</button>')
       : '<button class="btn pri" data-act="adm" data-tipo="revelar">' + ic('llave') + 'Generar enfrentamientos</button>') +
+    (hayRes ? '' : '<button class="btn" data-act="adm" data-tipo="agregar">' + ic('estrella') + 'Agregar pareja</button>') +
     '<button class="btn" data-act="adm" data-tipo="rondas"' + (bloqR ? ' disabled' : '') + '>' + ic('mesas') + (r4 ? 'Quitar Ronda 4' : 'Agregar Ronda 4') + '</button>' +
     '<button class="btn" data-act="adm" data-tipo="formato"' + (bloqF ? ' disabled' : '') + '>' + ic('llave') + (cu ? 'Volver a semifinales' : 'Cambiar a cuartos de final') + '</button>' +
     '</div></div>';
@@ -974,9 +994,10 @@ function vParejas() {
     var riv = rondasDe(S).map(function (r) {
       if (!S.revelado) return '<div><small>' + r + ' · Mesa ?</small><span>Rival por revelar</span></div>';
       var m = partidasDe(S, r).filter(function (x) { return x.a === p.id || x.b === p.id; })[0];
+      if (!m) return '<div><small>' + r + '</small><span>' + (S.descansa && S.descansa[r] === p.id ? 'Descansa · juez' : 'No juega · juez') + '</span></div>';
       var o = P(m.a === p.id ? m.b : m.a), res = S.res[m.id];
       var mio = res ? (m.a === p.id ? res.a : res.b) : null;
-      return '<div><small>' + r + ' · Mesa ' + m.mesa + '</small><span>' + num(o.id) + ' ' + esc(o.j1) + ' · ' + esc(o.j2) + '</span>' + (mio != null ? '<em>' + mio + ' pts</em>' : '') + '</div>';
+      return '<div><small>' + r + ' · Mesa ' + m.mesa + '</small><span>' + num(o.id) + ' ' + esc(o.j1) + ' · ' + esc(o.j2) + '</span>' + (mio != null ? '<em>' + mio + ' pts' + (noSuma(S, m, p.id) ? ' (no suma)' : '') + '</em>' : (noSuma(S, m, p.id) ? '<em>Extra · no suma</em>' : '')) + '</div>';
     }).join('');
     var yo = p.id === miPareja;
     h += '<article class="pc' + (yo ? ' yo' : '') + '"><div class="h"><span class="num">' + num(p.id) + '</span><div class="nms"><b>' + nombres(p) + '</b>' + emp(p) + '</div></div>' +
@@ -1103,15 +1124,24 @@ function salir() { pin = ''; org = false; rol = 'org'; localStorage.removeItem('
 /* Cambios de administrador (rondas y formato): siempre piden el PIN de
    administrador, salvo que este celular ya haya entrado con él. */
 function hojaAdmin(tipo, id) {
-  var tit, txt, op;
+  var tit, txt, op, campos = '';
   if (tipo === 'baja') {
     var pb = P(id), sale = !pb.baja;
     op = { type: 'baja', id: id, on: sale };
     var quedan = activasDe(S).length + (sale ? -1 : 1);
     tit = sale ? 'Pareja ' + num(id) + ' no asiste' : 'Pareja ' + num(id) + ' vuelve a participar';
     txt = '<b>' + esc(nombresTxt(pb)) + '</b>. Quedarán <b>' + quedan + ' parejas</b>' + (quedan % 2
-      ? '. Con número impar una pareja descansaría cada ronda, así que <b>no se podrán generar los enfrentamientos</b> hasta marcar otra pareja ausente o devolver una.'
+      ? '. Con número impar, en cada ronda descansa una pareja (apoya como juez) y se agrega una Ronda 4 corta de reposición para que todas jueguen 3 partidas.'
       : ' en ' + quedan / 2 + ' mesas, y los enfrentamientos se vuelven a armar sin que nadie repita rival.');
+  } else if (tipo === 'agregar') {
+    op = { type: 'agregar' };
+    var qn = activasDe(S).length + 1;
+    tit = 'Agregar pareja';
+    txt = 'Quedarán <b>' + qn + ' parejas</b> y las rondas se vuelven a armar sin que nadie repita rival' +
+      (qn % 2 ? '. Con número impar, en cada ronda descansa una pareja (apoya como juez) y hay una Ronda 4 corta de reposición para que todas jueguen 3 partidas.' : '.');
+    campos = '<div class="campo" style="margin-top:12px"><label for="agJ1">Jugador 1</label><input id="agJ1" maxlength="40"></div>' +
+      '<div class="campo"><label for="agJ2">Jugador 2</label><input id="agJ2" maxlength="40"></div>' +
+      '<div class="campo"><label for="agE">Empresa</label><select id="agE">' + TORNEO.empresas.map(function (o) { return '<option>' + esc(o) + '</option>'; }).join('') + '</select></div>';
   } else if (tipo === 'revelar') {
     op = { type: 'revelar', on: !S.revelado };
     tit = S.revelado ? 'Volver a ocultar los enfrentamientos' : 'Generar enfrentamientos';
@@ -1132,8 +1162,8 @@ function hojaAdmin(tipo, id) {
     if (S.semis) txt += ' Las llaves ya armadas se deshacen y hay que generarlas otra vez.';
   }
   hojaAdmin.op = op;
-  abrir('<h3 id="hojaT">' + tit + '</h3><p class="s">' + txt + ' Se puede deshacer después con este mismo PIN.</p>' +
-    '<form id="fAdm">' +
+  abrir('<h3 id="hojaT">' + tit + '</h3><p class="s">' + txt + (op.type === 'agregar' ? '' : ' Se puede deshacer después con este mismo PIN.') + '</p>' +
+    '<form id="fAdm">' + campos +
     (rol === 'admin' ? '' : '<label class="s" for="admIn" style="display:block;margin-bottom:6px">PIN de administrador</label><input class="pin" id="admIn" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="off" placeholder="••••" autofocus>') +
     '<div class="err" role="alert"></div><div class="pie-hoja"><button class="btn pri wide" type="submit">' + tit + '</button></div></form>');
 }
@@ -1142,12 +1172,16 @@ async function guardarAdmin(btn) {
   if (!/^\d{4}$/.test(adm)) return err('Escribe el PIN de administrador (4 dígitos).');
   if (LOCAL && adm !== CONFIG.PIN_ADMIN_PRUEBA) return err('PIN de administrador incorrecto.');
   var op = hojaAdmin.op;
+  if (op.type === 'agregar') {
+    op = { type: 'agregar', j1: $('#agJ1').value, j2: $('#agJ2').value, emp: $('#agE').value };
+    if (!op.j1.trim() || !op.j2.trim()) return err('Escribe el nombre de los dos jugadores.');
+  }
   cargandoBtn(btn, true);
   try {
     await enviar(op, adm);
     ui.etapa = null; cerrar();
     if (op.type === 'revelar') { ui.v = 'partidas'; pintar(); }
-    toast(op.type === 'baja' ? (op.on ? 'Pareja marcada como ausente' : 'La pareja vuelve a participar') : op.type === 'revelar' ? (op.on ? '¡Enfrentamientos generados!' : 'Enfrentamientos ocultos otra vez') : op.type === 'rondas' ? (op.n === 4 ? 'Ronda 4 agregada' : 'Ronda 4 quitada') : (op.f === 'cuartos' ? 'Ahora clasifican 8 a cuartos de final' : 'De vuelta a semifinales'));
+    toast(op.type === 'agregar' ? 'Pareja agregada y rondas armadas otra vez' : op.type === 'baja' ? (op.on ? 'Pareja marcada como ausente' : 'La pareja vuelve a participar') : op.type === 'revelar' ? (op.on ? '¡Enfrentamientos generados!' : 'Enfrentamientos ocultos otra vez') : op.type === 'rondas' ? (op.n === 4 ? 'Ronda 4 agregada' : 'Ronda 4 quitada') : (op.f === 'cuartos' ? 'Ahora clasifican 8 a cuartos de final' : 'De vuelta a semifinales'));
   } catch (e) {
     cargandoBtn(btn, false); err(e.message || 'No se pudo cambiar.');
     var i = $('#admIn'); if (i) { i.value = ''; i.focus(); }

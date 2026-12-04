@@ -64,7 +64,11 @@ function clasificanDe(s) { return formatoDe(s) === 'cuartos' ? 8 : 4; }
 /* Rondas clasificatorias activas: R1–R3, o R1–R4 si el administrador agregó la cuarta. */
 function rondasDe(s) { return s.rondas === 4 ? ['R1', 'R2', 'R3', 'R4'] : ['R1', 'R2', 'R3']; }
 function mesasDe(s) { return s.fixture.R1.length; }
-function clasificatoriasTotal(s) { return rondasDe(s).length * mesasDe(s); }
+function clasificatoriasTotal(s) {
+  return rondasDe(s).reduce(function (n, r) { return n + (s.fixture[r] || TORNEO.fixtureR4).length; }, 0);
+}
+/* Partidas que cuenta cada pareja (con número impar, la Ronda 4 es solo de reposición). */
+function partidasPorPareja(s) { return s.reposicion ? 3 : rondasDe(s).length; }
 function imparDe(s) { return activasDe(s).length % 2 === 1; }
 function activasDe(s) { return s.parejas.filter(function (p) { return !p.baja; }); }
 
@@ -80,6 +84,47 @@ function generarFixture(ids) {
   });
   return out;
 }
+/* Arma las rondas con las parejas activas.
+   Par: sin descansos. Impar: en cada ronda descansa una pareja distinta (apoya como juez)
+   y la Ronda 4 es corta, de reposición: las 3 que descansaron juegan su tercera partida.
+   Como son 3, una juega contra otra pareja ("extra") cuya partida solo suma para la que descansó. */
+function armarFixture(s) {
+  var act = activasDe(s).map(function (p) { return p.id; });
+  delete s.descansa; delete s.extra;
+  if (act.length % 2 === 0) {
+    s.fixture = act.length === 14 ? estadoInicial().fixture : generarFixture(act);
+    if (s.reposicion) { s.rondas = 3; delete s.reposicion; }
+    if (act.length !== 14 && s.rondas !== 4) delete s.fixture.R4;
+    return;
+  }
+  var f = generarFixture(act.concat([0])), fx = {}, desc = {};
+  ['R1', 'R2', 'R3'].forEach(function (r) {
+    fx[r] = [];
+    f[r].forEach(function (m) {
+      if (m[0] === 0) desc[r] = m[1]; else if (m[1] === 0) desc[r] = m[0]; else fx[r].push(m);
+    });
+  });
+  function jugaron(a, b) {
+    return ['R1', 'R2', 'R3'].some(function (r) {
+      return fx[r].some(function (m) { return (m[0] === a && m[1] === b) || (m[0] === b && m[1] === a); });
+    });
+  }
+  var d = [desc.R1, desc.R2, desc.R3];
+  var combos = [[0, 1, 2], [0, 2, 1], [1, 2, 0]], elegido = combos[0];
+  for (var c = 0; c < combos.length; c++) if (!jugaron(d[combos[c][0]], d[combos[c][1]])) { elegido = combos[c]; break; }
+  var solo = d[elegido[2]], extra = null;
+  var cand = act.filter(function (id) { return d.indexOf(id) < 0 && !jugaron(id, solo); });
+  extra = cand.length ? cand[cand.length - 1] : act.filter(function (id) { return d.indexOf(id) < 0; })[0];
+  fx.R4 = [[d[elegido[0]], d[elegido[1]]], [solo, extra]];
+  s.fixture = fx;
+  s.descansa = desc;
+  s.extra = { id: 'R4-2', pareja: extra };
+  s.rondas = 4;
+  s.reposicion = true;
+}
+/* ¿Esta pareja no suma en esta partida? (la partida extra de reposición) */
+function noSuma(s, m, id) { return !!(s.extra && s.extra.id === m.id && s.extra.pareja === id); }
+
 function hayResultadosEliminatoria(s) {
   return Object.keys(s.res).some(function (k) { return /^(QF|SF|FN)-/.test(k); });
 }
@@ -199,10 +244,19 @@ function applyOp(s, op, ahora) {
       if (act.length < 4) { pb.baja = false; throw new Error('Se necesitan al menos 4 parejas.'); }
       // Con número impar no se arma fixture (una pareja descansaría): se espera otro cambio
       // y no se pueden generar los enfrentamientos hasta que el número sea par.
-      if (act.length % 2 === 0) {
-        s.fixture = act.length === 14 ? estadoInicial().fixture : generarFixture(act);
-        if (act.length !== 14 && s.rondas !== 4) delete s.fixture.R4;
-      }
+      armarFixture(s);
+      s.ties = {};
+      s.semis = null;
+      break;
+    }
+    case 'agregar': {
+      // Nueva pareja (PIN de administrador). Solo antes del primer resultado; las rondas se rearman.
+      if (Object.keys(s.res).length) throw new Error('Ya hay resultados: no se pueden agregar parejas.');
+      var n1 = texto(op.j1, 40), n2 = texto(op.j2, 40), ne = texto(op.emp, 30);
+      if (!n1 || !n2) throw new Error('Escribe el nombre de los dos jugadores.');
+      var nid = s.parejas.reduce(function (mx, p) { return Math.max(mx, p.id); }, 0) + 1;
+      s.parejas.push({ id: nid, j1: n1, j2: n2, emp: ne || 'Por confirmar' });
+      armarFixture(s);
       s.ties = {};
       s.semis = null;
       break;
@@ -211,7 +265,7 @@ function applyOp(s, op, ahora) {
       // El servidor exige el PIN de administrador para esta operación.
       if (op.on) {
         var na = activasDe(s).length;
-        if (na % 2) throw new Error('Hay ' + na + ' parejas: con número impar una descansaría cada ronda. Marca otra pareja que no asiste o devuelve una.');
+        if (na < 4) throw new Error('Se necesitan al menos 4 parejas.');
         s.revelado = true; break;
       }
       if (Object.keys(s.res).length) throw new Error('Ya hay resultados: no se pueden volver a ocultar los enfrentamientos.');
@@ -221,6 +275,7 @@ function applyOp(s, op, ahora) {
     case 'rondas': {
       // El servidor exige el PIN de administrador para esta operación.
       if (op.n !== 3 && op.n !== 4) throw new Error('Solo puede haber 3 o 4 rondas.');
+      if (s.reposicion) throw new Error('Con número impar de parejas la Ronda 4 es de reposición y no se puede quitar ni cambiar.');
       if ((s.rondas === 4 ? 4 : 3) === op.n) throw new Error('Ya hay ' + op.n + ' rondas.');
       if (s.semis) throw new Error('Las eliminatorias ya están generadas. Deshazlas antes de cambiar las rondas.');
       if (op.n === 3 && Object.keys(s.res).some(function (k) { return /^R4-/.test(k); }))

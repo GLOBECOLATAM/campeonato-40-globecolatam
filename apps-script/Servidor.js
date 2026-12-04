@@ -53,8 +53,34 @@ function asegurar_() {
   }
 }
 
+/* Cambio único autorizado por el organizador el 4/12/2026: agregar a Fernando Hidalgo
+   y Silvia Tipan (FLUIDMAQ). Solo corre una vez y si aún no hay resultados. */
+function altaUnaVez_() {
+  var props = PropertiesService.getScriptProperties();
+  if (props.getProperty('ALTA_FH')) return;
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(10000)) return;
+  try {
+    if (props.getProperty('ALTA_FH')) return;
+    props.setProperty('ALTA_FH', '1');
+    var s = JSON.parse(leerTexto_());
+    if (Object.keys(s.res || {}).length) return;
+    if (s.parejas.some(function (p) { return /fernando hidalgo/i.test(p.j1 + ' ' + p.j2); })) return;
+    var op = { type: 'agregar', j1: 'Fernando Hidalgo', j2: 'Silvia Tipan', emp: 'FLUIDMAQ' }, ahora = Date.now();
+    applyOp(s, op, ahora);
+    var txt = JSON.stringify(s), ss = libro_();
+    ss.getSheetByName('Estado').getRange('A1').setValue(txt);
+    CacheService.getScriptCache().put(CACHE_KEY, txt, 21600);
+    ss.getSheetByName('Bitacora').appendRow([new Date(ahora), op.type, JSON.stringify(op)]);
+  } catch (x) {
+  } finally {
+    lock.releaseLock();
+  }
+}
+
 function doGet(e) {
   asegurar_();
+  altaUnaVez_();
   var rev = Number((e && e.parameter && e.parameter.rev) || -1);
   var txt = leerTexto_();
   var s = JSON.parse(txt);
@@ -78,7 +104,7 @@ function doPost(e) {
   if (body.action === 'login') return json_({ ok: true, rol: rol });
 
   if (body.action === 'op') {
-    if (body.op && (body.op.type === 'formato' || body.op.type === 'rondas' || body.op.type === 'revelar' || body.op.type === 'baja') && rol !== 'admin')
+    if (body.op && (body.op.type === 'formato' || body.op.type === 'rondas' || body.op.type === 'revelar' || body.op.type === 'baja' || body.op.type === 'agregar') && rol !== 'admin')
       return json_({ ok: false, error: 'Este cambio necesita el PIN de administrador.', code: 'admin' });
     return aplicar_(body.op);
   }
