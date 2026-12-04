@@ -867,12 +867,12 @@ function vLlaves() {
   if (!listas) {
     var pr = es.top;
     if (cu) {
-      h += '<div class="colj"><span class="lbl">Cuartos · proyección si terminara ahora</span>' +
+      h += '<div class="colj"><span class="lbl">' + (hayProyeccion() ? 'Cuartos · proyección si terminara ahora' : 'Cuartos de final') + '</span>' +
         cruceProy('Cuartos 1', pr[0], pr[7], '1.º', '8.º') + cruceProy('Cuartos 2', pr[3], pr[4], '4.º', '5.º') +
         cruceProy('Cuartos 3', pr[1], pr[6], '2.º', '7.º') + cruceProy('Cuartos 4', pr[2], pr[5], '3.º', '6.º') + '</div>';
       h += '<div class="colj"><span class="lbl">Semifinales</span>' + cruceVacio('Semifinal 1', 'Ganador Cuartos 1', 'Ganador Cuartos 2', false, 'SF') + cruceVacio('Semifinal 2', 'Ganador Cuartos 3', 'Ganador Cuartos 4', false, 'SF') + '</div>';
     } else {
-      h += '<div class="colj"><span class="lbl">Proyección si terminara ahora</span>' + cruceProy('Semifinal 1', pr[0], pr[3], '1.º', '4.º') + cruceProy('Semifinal 2', pr[1], pr[2], '2.º', '3.º') + '</div>';
+      h += '<div class="colj"><span class="lbl">' + (hayProyeccion() ? 'Proyección si terminara ahora' : 'Semifinales') + '</span>' + cruceProy('Semifinal 1', pr[0], pr[3], '1.º', '4.º') + cruceProy('Semifinal 2', pr[1], pr[2], '2.º', '3.º') + '</div>';
     }
   } else {
     var sf = partidasDe(S, 'SF');
@@ -923,8 +923,13 @@ function ladoSimple(id, sc, cls, ph) {
   var p = id ? P(id) : null;
   return '<div class="lado' + (p ? '' : ' ph') + (cls ? ' ' + cls : '') + '"><span class="n">' + (p ? num(id) : '--') + '</span><span class="nm"><span class="j">' + (p ? nombres(p) : esc(ph)) + '</span>' + emp(p) + '</span><span class="sc">' + (sc != null ? sc : '–') + '</span></div>';
 }
+/* Sin enfrentamientos generados o sin partidas jugadas no hay proyección:
+   solo se muestran los puestos, nunca nombres. */
+function hayProyeccion() { return S.revelado && clasificatoriasJugadas(S) > 0; }
 function cruceProy(t, a, b, sa, sb) {
-  return '<div class="cruce proy"><h4>' + t + '<span>' + sa + ' contra ' + sb + '</span></h4>' + ladoSimple(a, null, '', '') + ladoSimple(b, null, '', '') + '</div>';
+  var ver = hayProyeccion();
+  return '<div class="cruce proy"><h4>' + t + '<span>' + sa + ' contra ' + sb + '</span></h4>' +
+    ladoSimple(ver ? a : null, null, '', sa + ' de la tabla') + ladoSimple(ver ? b : null, null, '', sb + ' de la tabla') + '</div>';
 }
 function cruceVacio(t, pa, pb, fin, etapa) {
   var hr = S.horas[etapa || 'FN'];
